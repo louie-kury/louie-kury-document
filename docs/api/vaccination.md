@@ -1,5 +1,7 @@
 # 예방접종 관리
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `pet-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 **우선 개발.** PRD `PET-02`, `D12·D18`, 요구사항정의서 C23:E28 기준. 접종 이력은 MongoDB, 접종명 기준 데이터는 MySQL에서 관리한다.
 
 [공통 계약](README.md#공통-계약)을 함께 적용한다. 아래 경로·필드·오류 코드는 API 설계 초안이며 미정 정책은 마지막 절에서 추적한다.
@@ -17,16 +19,16 @@
 
 ## 엔드포인트
 
-### `GET /api/vaccine-names`
+### `GET /pet-service/api/vaccine-names`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/vaccine-names` | 필수 | `query?` 검색 문자열 | `VaccineName[]` / 200 | 503 REFERENCE_DATA_UNAVAILABLE |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /pet-service/api/vaccine-names` | `GET /api/vaccine-names` | 필수 | `query?` 검색 문자열 | `VaccineName[]` / 200 | 503 REFERENCE_DATA_UNAVAILABLE |
 
 요청 예시:
 
 ```http
-GET /api/vaccine-names?query=예방 HTTP/1.1
+GET /pet-service/api/vaccine-names?query=예방 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -43,16 +45,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/pets/{petId}/vaccinations`
+### `GET /pet-service/api/pets/{petId}/vaccinations`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/pets/{petId}/vaccinations` | 필수 | 경로 petId, `page,size` | `Page<VaccinationSummary>` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /pet-service/api/pets/{petId}/vaccinations` | `GET /api/pets/{petId}/vaccinations` | 필수 | 경로 petId, `page,size` | `Page<VaccinationSummary>` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/pets/pet_01/vaccinations?page=0&size=20 HTTP/1.1
+GET /pet-service/api/pets/pet_01/vaccinations?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -71,16 +73,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/pets/{petId}/vaccinations/{vaccinationId}`
+### `GET /pet-service/api/pets/{petId}/vaccinations/{vaccinationId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/pets/{petId}/vaccinations/{vaccinationId}` | 필수 | 경로 식별자 | `VaccinationDetail` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /pet-service/api/pets/{petId}/vaccinations/{vaccinationId}` | `GET /api/pets/{petId}/vaccinations/{vaccinationId}` | 필수 | 경로 식별자 | `VaccinationDetail` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/pets/pet_01/vaccinations/vaccination_01 HTTP/1.1
+GET /pet-service/api/pets/pet_01/vaccinations/vaccination_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -106,16 +108,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /api/pets/{petId}/vaccinations`
+### `POST /pet-service/api/pets/{petId}/vaccinations`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `POST /api/pets/{petId}/vaccinations` | 필수 | JSON `VaccinationWrite` | `VaccinationDetail` / 201 | 400 VALIDATION_ERROR, 404 VACCINE_NAME_NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `POST /pet-service/api/pets/{petId}/vaccinations` | `POST /api/pets/{petId}/vaccinations` | 필수 | JSON `VaccinationWrite` | `VaccinationDetail` / 201 | 400 VALIDATION_ERROR, 404 VACCINE_NAME_NOT_FOUND |
 
 요청 예시:
 
 ```http
-POST /api/pets/pet_01/vaccinations HTTP/1.1
+POST /pet-service/api/pets/pet_01/vaccinations HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -152,16 +154,16 @@ Content-Type: application/json
 }
 ```
 
-### `PATCH /api/pets/{petId}/vaccinations/{vaccinationId}`
+### `PATCH /pet-service/api/pets/{petId}/vaccinations/{vaccinationId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `PATCH /api/pets/{petId}/vaccinations/{vaccinationId}` | 필수 | JSON VaccinationWrite의 변경 필드 | `VaccinationDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `PATCH /pet-service/api/pets/{petId}/vaccinations/{vaccinationId}` | `PATCH /api/pets/{petId}/vaccinations/{vaccinationId}` | 필수 | JSON VaccinationWrite의 변경 필드 | `VaccinationDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-PATCH /api/pets/pet_01/vaccinations/vaccination_01 HTTP/1.1
+PATCH /pet-service/api/pets/pet_01/vaccinations/vaccination_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -192,16 +194,16 @@ Content-Type: application/json
 }
 ```
 
-### `DELETE /api/pets/{petId}/vaccinations/{vaccinationId}`
+### `DELETE /pet-service/api/pets/{petId}/vaccinations/{vaccinationId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `DELETE /api/pets/{petId}/vaccinations/{vaccinationId}` | 필수 | 경로 식별자 | 본문 없음 / 204 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `DELETE /pet-service/api/pets/{petId}/vaccinations/{vaccinationId}` | `DELETE /api/pets/{petId}/vaccinations/{vaccinationId}` | 필수 | 경로 식별자 | 본문 없음 / 204 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-DELETE /api/pets/pet_01/vaccinations/vaccination_01 HTTP/1.1
+DELETE /pet-service/api/pets/pet_01/vaccinations/vaccination_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -210,7 +212,7 @@ Authorization: Bearer <액세스 토큰>
 
 ## 처리 규칙
 
-- 반려동물 선택 목록은 `GET /api/pets`를 사용한다. 모든 접종 경로는 먼저 동물의 현재 소유권과 삭제 상태를 확인한다.
+- 반려동물 선택 목록은 `GET /pet-service/api/pets`를 사용한다. 모든 접종 경로는 먼저 동물의 현재 소유권과 삭제 상태를 확인한다.
 - 이력의 실제 `petId`가 경로와 다르면 404다. 다른 동물의 이력 ID를 경로에 끼워 넣어 변경할 수 없다.
 - MongoDB 이력 저장 시 MySQL 접종명이 존재하는지 애플리케이션에서 확인한다. 저장소 간 FK로 표현하지 않는다. 기준 데이터 조회 장애는 잘못된 접종명 404와 구분하여 503으로 반환한다.
 - 생성·수정 값이 목록·상세에 일치해야 한다. 삭제는 소프트 삭제이며 삭제된 이력의 직접 조회·수정을 차단한다.

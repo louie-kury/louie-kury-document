@@ -1,13 +1,13 @@
 # 루이쿠리 백엔드 코드 컨벤션
 
-백엔드는 [domain-driven-hexagon](https://github.com/Sairyss/domain-driven-hexagon)의 모듈·유스케이스 중심 구조와 헥사고날 아키텍처(Ports and Adapters)를 Java와 Spring에 맞게 적용한다. 유스케이스와 도메인 모델을 중심에 두고, HTTP·DB·외부 서비스는 포트와 어댑터를 통해 연결한다.
+새 Java 백엔드 코드의 구현 기준은 로컬 `참고/KJH-auth-service/KJH-auth-service`의 실제 코드다. 기능을 작성하거나 리뷰할 때 같은 역할의 클래스를 먼저 확인한다. 패키지·타입 이름·생성자 주입·매핑 방식은 KJH 패턴을 따르고, 공개 경로·요청 필드·상태 코드·응답 본문은 대상 서비스의 API 계약을 따른다. [AuthController](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/in/web/AuthController.java) · [AuthVoMapper](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/in/web/mapper/AuthVoMapper.java) · [SignUpService](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/application/service/command/SignUpService.java)
 
-코드 작성과 리뷰는 이 문서를 따른다. 브랜치·커밋·PR 형식은 [Git 컨벤션](GIT_CONVENTIONS.md), 작업 진행은 [워크플로](../ai/WORKFLOW.md), API 계약은 [API 명세](../api/README.md), 데이터 구조는 [ERD](../erd.md)를 참고한다.
+코드 작성과 리뷰는 이 문서를 따른다. 브랜치·커밋·PR 형식은 [Git 컨벤션](GIT_CONVENTIONS.md), 작업 진행은 [워크플로](../ai/WORKFLOW.md), API 계약은 [API 명세](../api/README.md), 서비스별 데이터 구조는 [ERD 디렉터리](../erd/)를 참고한다.
 
 ## 적용 범위
 
 - 백엔드 소스와 테스트 코드에 적용한다. 자동 생성 코드와 외부 코드는 원본 또는 생성 설정에서 관리한다.
-- 새 코드와 이번 작업에서 수정하는 부분에 적용한다. 기존 계층 구조의 전환은 해당 기능의 호출 경로와 데이터 저장 동작을 함께 검증할 수 있는 범위로 진행한다.
+- 새 코드와 이번 작업에서 수정하는 부분에 적용한다. 컨트롤러만 요청된 작업은 해당 계층으로 한정한다. 기존 계층 구조의 전환은 해당 기능의 호출 경로와 데이터 저장 동작을 함께 검증할 수 있는 범위로 진행한다.
 - 아래 규칙을 기본 기준으로 지킨다. 외부 계약·프레임워크 제약·기존 호환성 때문에 예외가 필요하면 규칙, 사유와 적용 범위를 PR에 기록한다.
 
 ## SOLID 원칙
@@ -24,152 +24,45 @@
 
 ## 패키지 구조
 
-### 참고 저장소 구조
-
-참고 저장소의 `main` 커밋 `1ea4ccb`에 기록된 전체 트리다.
+서비스 디렉터리에는 소문자와 하이픈을 사용하고 Java 루트 패키지는 `com.louiekury.<서비스명>`으로 작성한다. 실행 클래스는 루트에 둔다. 아래는 인증 서비스의 실제 패키지다. 업무 모듈을 이미 분리한 서비스는 해당 모듈 안에 같은 역할을 배치하고 필요한 디렉터리만 만든다.
 
 ```text
-spharos8th-mas-userservice/
-├── .DS_Store
-├── .gitattributes
-├── .gitignore
-├── README.md
-├── build.gradle
-├── gradle
-│   └── wrapper
-│       ├── gradle-wrapper.jar
-│       └── gradle-wrapper.properties
-├── gradlew
-├── gradlew.bat
-├── lombok.config
-├── settings.gradle
-└── src
-    ├── main
-    │   ├── java
-    │   │   └── com
-    │   │       └── spharos
-    │   │           └── userservice
-    │   │               ├── UserserviceApplication.java
-    │   │               ├── adaptor
-    │   │               │   ├── in
-    │   │               │   │   └── web
-    │   │               │   │       ├── AuthController.java
-    │   │               │   │       ├── config
-    │   │               │   │       │   ├── OpenApiConfig.java
-    │   │               │   │       │   └── SecurityConfig.java
-    │   │               │   │       ├── exception
-    │   │               │   │       │   ├── ErrorResponseVo.java
-    │   │               │   │       │   └── GlobalExceptionHandler.java
-    │   │               │   │       ├── mapper
-    │   │               │   │       │   └── AuthVoMapper.java
-    │   │               │   │       ├── security
-    │   │               │   │       │   ├── JwtAuthenticationFilter.java
-    │   │               │   │       │   └── LoginUser.java
-    │   │               │   │       └── vo
-    │   │               │   │           ├── AuthLoginRequestVo.java
-    │   │               │   │           ├── AuthLoginResponseVo.java
-    │   │               │   │           ├── AuthMeResponseVo.java
-    │   │               │   │           ├── AuthSignUpRequestVo.java
-    │   │               │   │           └── AuthSignUpResponseVo.java
-    │   │               │   └── out
-    │   │               │       ├── mysql
-    │   │               │       │   ├── AuthRepositoryAdapter.java
-    │   │               │       │   ├── entity
-    │   │               │       │   │   └── AuthEntity.java
-    │   │               │       │   ├── mapper
-    │   │               │       │   │   └── AuthEntityMapper.java
-    │   │               │       │   └── repository
-    │   │               │       │       └── AuthRepository.java
-    │   │               │       └── security
-    │   │               │           ├── BcryptPasswordEncoderAdapter.java
-    │   │               │           └── JwtTokenProviderAdapter.java
-    │   │               ├── application
-    │   │               │   ├── exception
-    │   │               │   │   └── InvalidAccessTokenException.java
-    │   │               │   ├── port
-    │   │               │   │   ├── in
-    │   │               │   │   │   ├── AuthUseCase.java
-    │   │               │   │   │   └── dto
-    │   │               │   │   │       ├── AuthLoginRequestDto.java
-    │   │               │   │   │       ├── AuthLoginResultDto.java
-    │   │               │   │   │       ├── AuthSignUpRequestDto.java
-    │   │               │   │   │       └── AuthSignUpResultDto.java
-    │   │               │   │   └── out
-    │   │               │   │       ├── AccessTokenClaims.java
-    │   │               │   │       ├── AuthRepositoryPort.java
-    │   │               │   │       ├── PasswordEncoderPort.java
-    │   │               │   │       └── TokenProviderPort.java
-    │   │               │   └── service
-    │   │               │       └── AuthService.java
-    │   │               ├── config
-    │   │               │   └── JwtProperties.java
-    │   │               └── domain
-    │   │                   ├── exception
-    │   │                   │   ├── DuplicateAuthIdentityException.java
-    │   │                   │   ├── DuplicateEmailException.java
-    │   │                   │   ├── DuplicateLoginIdException.java
-    │   │                   │   ├── InvalidAuthDomainException.java
-    │   │                   │   └── InvalidCredentialsException.java
-    │   │                   └── model
-    │   │                       └── AuthDomain.java
-    │   └── resources
-    │       ├── application-dev.yaml
-    │       ├── application-local.yaml
-    │       ├── application-prod.yaml
-    │       ├── application.yaml
-    │       └── db
-    │           └── migration
-    │               └── V1__create_auth_table.sql
-    └── test
-        ├── java
-        │   └── com
-        │       └── spharos
-        │           └── userservice
-        │               ├── ArchitectureTest.java
-        │               ├── UserserviceApplicationTests.java
-        │               ├── adaptor
-        │               │   ├── in
-        │               │   │   └── web
-        │               │   │       ├── AuthControllerTest.java
-        │               │   │       └── exception
-        │               │   │           └── GlobalExceptionHandlerTest.java
-        │               │   └── out
-        │               │       ├── mysql
-        │               │       │   └── AuthRepositoryAdapterTest.java
-        │               │       └── security
-        │               │           └── JwtTokenProviderAdapterTest.java
-        │               ├── application
-        │               │   └── service
-        │               │       └── AuthServiceTest.java
-        │               └── domain
-        │                   └── model
-        │                       └── AuthDomainTest.java
-        └── resources
-            └── application.yaml
+com.louiekury.auth
+├── AuthApplication.java
+├── adapter
+│   ├── in.web
+│   │   ├── AuthController.java
+│   │   ├── vo
+│   │   ├── mapper
+│   │   ├── response
+│   │   └── exception
+│   └── out
+│       ├── mysql
+│       │   ├── AuthRepositoryAdapter.java
+│       │   ├── entity
+│       │   ├── repository
+│       │   └── mapper
+│       ├── kafka
+│       ├── redis
+│       └── security
+├── application
+│   ├── port
+│   │   ├── in
+│   │   │   ├── command
+│   │   │   ├── query
+│   │   │   └── dto
+│   │   └── out
+│   └── service
+│       ├── command
+│       └── query
+├── domain
+│   ├── model
+│   ├── event
+│   └── exception
+└── config
 ```
 
-회원가입·로그인은 `AuthController` → `AuthUseCase` → `AuthService` 순서로 실행된다. 회원가입은 도메인 생성, 중복 확인, 비밀번호 해싱, 저장 순으로 진행한다. 로그인은 계정 조회, 비밀번호 검증, 토큰 발급 순으로 진행한다.
-
-내 정보 조회는 필터가 검증 포트로 토큰을 해석해 인증 주체를 만들고, 컨트롤러가 해당 주체의 식별자를 반환한다. 이 경로에는 사용자 DB 조회가 없다.
-
-| 비교 항목 | 참고 구현 | 루이쿠리 기준 |
-| --- | --- | --- |
-| 패키지와 입력 포트 | 서비스 루트에 `domain`, `application`, `adaptor`를 두고, 하나의 `AuthUseCase`가 회원가입과 로그인을 제공 | 업무 모듈 안에 `domain`, `application`, `adapter`를 두고, 유스케이스별 입력 포트·입력 모델·서비스를 배치 |
-| 웹 경계 | 컨트롤러가 `AuthVoMapper`로 HTTP VO와 애플리케이션 입력·결과 모델을 변환하고 입력 포트를 호출 | 컨트롤러가 웹 어댑터에 위임 |
-| 업무 판단과 트랜잭션 | 도메인 팩토리가 생성 조건을 검사하고, 서비스가 중복 확인과 트랜잭션을 담당 | 기존 규칙대로 서비스가 업무 조건과 트랜잭션을 판단하고 도메인이 상태를 반영 |
-| 출력 경계 | `AuthRepositoryPort`, `PasswordEncoderPort`, `TokenProviderPort`를 두고, MySQL 어댑터에서 JPA 모델을 변환하며 보안 어댑터에서 BCrypt·JWT를 사용 | 영속성·보안 기술을 출력 포트와 해당 어댑터에 배치 |
-
-### 루이쿠리 패키지 배치
-
-서비스 디렉터리는 `consultation-service`처럼 소문자와 하이픈으로 작성한다. Java 루트 패키지는 `com.louiekury.<서비스명>`이며, 여러 단어의 서비스명은 `medicalrecord`처럼 붙여 쓴다. 실행 클래스는 루트에 둔다.
-
-루트 아래에 업무 개념별 모듈을 두고 각 모듈 안에서 `domain`, `application`, `adapter`로 나눈다.
-
-- `shared`에는 여러 기능이 실제로 공유하는 내부 타입을 둔다. Spring·JPA·Jackson·외부 SDK에 의존하지 않는다.
-- `global`에는 서비스 공통의 외부 기술 설정과 어댑터 지원 코드를 둔다. 내부 계층에서 `global`을 참조하지 않는다.
-- `application.createpet`, `application.getpet`처럼 유스케이스별 패키지에 각 입력 포트·Command/Query·서비스와 해당 유스케이스 전용 결과 모델을 둔다. 같은 모듈에서 공유하는 도메인 타입은 `domain`, 결과 모델은 `application.model`, 출력 포트는 `application.port.out`에 둔다. 실제 사용하는 계층과 포트만 만든다.
-- 인증 기능의 비밀번호 해싱·토큰 구현은 필요할 때 `adapter.out.security`에 두고, HTTP 인증 필터와 인증 주체 변환은 `adapter.in.web.security` 또는 서비스 공통 웹 경계에 둔다.
-- `CommonService`, `Manager`, `Helper`처럼 이름만으로 책임을 알기 어려운 공통 클래스를 만들지 않는다.
+패키지 철자는 `adapter`, 구현 클래스의 접미사는 `Adapter`다. 예를 들어 MySQL 출력 어댑터는 `adapter.out.mysql.AuthRepositoryAdapter`다. [AuthRepositoryAdapter](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/out/mysql/AuthRepositoryAdapter.java)
 
 #### 반려동물 등록 적용 예시
 
@@ -185,108 +78,67 @@ spharos8th-mas-userservice/
 
 ## 의존 방향과 계층별 책임
 
-소스 코드의 의존은 바깥에서 안쪽으로 향한다. 아래 화살표는 타입을 참조하는 방향을 나타낸다.
+| 위치 | 책임과 의존 대상 |
+| --- | --- |
+| `adapter.in.web` | 컨트롤러가 인증 주체·경로·검증된 요청 VO를 받고, VO 매퍼와 입력 포트를 호출해 HTTP 응답을 만든다. |
+| `application.port.in.command` / `query` | 변경·조회 유스케이스의 계약을 선언한다. 인자와 결과는 필요한 값 또는 `application.port.in.dto`의 DTO다. |
+| `application.service.command` / `query` | 입력 포트를 구현한다. 업무 순서·권한·트랜잭션을 관리하고 도메인과 필요한 출력 포트를 사용한다. |
+| `domain.model` | 업무 상태와 그 상태에 속하는 규칙을 표현한다. 도메인 타입은 JDK와 내부 타입을 사용한다. |
+| `application.port.out` | 서비스가 저장·조회·이벤트 발행·외부 연동에 요구하는 작업을 정의한다. |
+| `adapter.out.<기술>` | 출력 포트를 구현한다. JPA·Redis·Kafka 등 기술 타입 및 변환은 이 경계에 둔다. |
 
-```text
-입력 어댑터 → 입력 포트 ← 애플리케이션 서비스 → 출력 포트 ← 출력 어댑터
-                             서비스·출력 포트·출력 어댑터 → 도메인
-```
+컨트롤러, 서비스, 출력 어댑터는 협력 객체를 `private final` 필드로 선언하고 **명시적 생성자**로 주입한다. 컨트롤러는 서비스 구현체 대신 `UseCase` 인터페이스를 주입받는다. 서비스는 출력 포트에 의존하고 출력 어댑터가 그 포트를 구현한다. 배선에는 컴포넌트 스캔 또는 서비스 설정을 사용한다.
 
-| 구성 요소 | 담당하는 일 | 의존할 수 있는 대상 |
-| --- | --- | --- |
-| 도메인 | 상태 보유와 서비스가 결정한 변경 반영 | JDK, 도메인 타입, 기술 독립적인 shared 타입 |
-| 입력 포트 | 외부에서 실행할 유스케이스의 계약 | 애플리케이션 입력·결과 모델 |
-| 애플리케이션 서비스 | 업무 검증·판단·계산·상태 변경 규칙, 유스케이스 순서, 권한 확인, 트랜잭션 경계, 포트 호출 | 도메인, 포트, 애플리케이션 모델, shared |
-| 출력 포트 | 저장·조회·외부 요청 등 유스케이스가 필요로 하는 기능의 계약 | 도메인, 기술 독립적인 애플리케이션 모델 |
-| 입력 어댑터 | HTTP·메시지·배치 입력 해석, 입력 모델 변환, 입력 포트 호출, 응답 변환 | 입력 포트와 입력·결과 모델, 해당 외부 기술, 전송 계층 인증 필터의 검증 포트 |
-| 출력 어댑터 | 출력 포트 구현, JPA·Querydsl·외부 SDK 호출과 모델 변환 | 출력 포트, 도메인·애플리케이션 모델, 해당 외부 기술 |
-
-- 도메인은 애플리케이션·어댑터·기술 설정·프레임워크를 참조하지 않는다. 애플리케이션은 어댑터, 기술 설정, 웹·영속성·외부 SDK 구현을 참조하지 않는다. 입력·출력 어댑터 사이의 직접 의존과 입력 어댑터의 애플리케이션 서비스 구현체 참조를 금지한다.
-- 포트는 애플리케이션이 소유하는 Java 인터페이스다. 사용하는 업무 단위로 필요한 연산과 입력·반환·실패 계약을 정의한다. 범용 CRUD나 외부 SDK 메서드는 포트에 필요한 범위만 노출한다.
-- 애플리케이션 서비스는 입력 포트를 구현하고 출력 포트를 주입받는다. 출력 포트 구현체는 컴포넌트 스캔 또는 별도 설정으로 연결하며, 후보가 여러 개일 때는 설정에서 주입 대상을 명시한다.
-- 컨트롤러는 웹 어댑터를 생성자로 주입받고 각 메서드 본문에 `return` 한 문장으로 해당 메서드를 호출한다. 객체 생성·변환·조건문·지역 변수·업무 처리를 작성하지 않는다. 반환 본문이 없는 경우에도 웹 어댑터가 반환하는 `ResponseEntity<Void>`를 그대로 반환한다.
-- 웹 어댑터의 요청·응답 변환과 입력 포트 호출은 [DTO와 경계 변환](#dto와-경계-변환)을 따른다.
-- 서비스와 포트의 인자·반환값은 기술 독립적인 모델을 사용한다. JPA 엔티티, Spring Data `Page`·`Pageable`, HTTP 상태·`ResponseEntity`·`ApiResponse`·웹 DTO, Jackson 타입, 외부 SDK 모델을 경계 안으로 전달하지 않는다. 페이지 조건과 결과는 필요한 필드를 가진 애플리케이션 모델로 표현한다.
-- 같은 서비스의 다른 모듈은 공개 입력 포트와 입력·결과 모델을 통해 호출한다. 다른 모듈의 서비스 구현체·도메인 내부 객체·영속성 어댑터를 직접 참조하지 않는다. 다른 모듈에 접근하는 흐름이 외부 연동과 같거나 결합을 분리해야 하면 출력 포트와 모듈 연동 어댑터를 사용한다. 모듈 간 순환 의존을 만들지 않는다. 같은 모듈의 다른 서비스 구현체를 직접 주입하지 않고 공통 업무가 필요하면 책임과 포트를 재설계한다.
-- 별도 마이크로서비스는 출력 포트와 클라이언트·메시지 어댑터를 통해 연결한다. 다른 서비스의 DB나 내부 구현체에 직접 접근하지 않는다.
-- 애플리케이션 서비스에는 `@Service`와 `@Transactional`을 허용한다. 그 외 Spring 기술 타입은 어댑터에서 다룬다.
+포트 시그니처에는 HTTP·JPA·외부 SDK 타입을 노출하지 않는다. 페이지 조건과 결과는 애플리케이션 모델로 표현한다. 도메인은 웹·애플리케이션·영속성 계층을 참조하지 않는다. 서비스에서는 `@Service`와 `@Transactional`을 사용할 수 있다. 모듈 간 호출은 공개 입력 포트, 다른 마이크로서비스와의 연동은 출력 포트를 통해 수행하고 순환 의존과 다른 서비스 DB에 대한 직접 접근을 피한다.
 
 ## 네이밍
 
-| 대상 | 기준과 예시 |
+| 역할 | KJH 구현 예 |
 | --- | --- |
-| 타입과 파일 | `PascalCase`, 공개 타입과 파일 이름 일치 |
-| 메서드·필드·변수 | `lowerCamelCase`, `updateConsultation`, `veterinarianId` |
-| 상수·오류 코드 | `UPPER_SNAKE_CASE`, `MAX_RETRY_COUNT`, `CONSULTATION_NOT_FOUND` |
-| 도메인 모델 | 도메인 용어, `Consultation` |
-| JPA 엔티티 | 도메인명 + `JpaEntity`, `ConsultationJpaEntity` |
-| 입력 포트 | 행위 + 대상 + `UseCase`, `UpdateConsultationUseCase` |
-| 출력 포트 | CRUD 행위 + 대상 + `Port`, `GetConsultationPort` |
-| 유스케이스 구현 | 행위 + 대상 + `Service`, `UpdateConsultationService` |
-| 어댑터 | 대상 + 기술/역할 + `Adapter`, `ConsultationPersistenceAdapter` |
-| Spring Data 레포지토리 | 대상 + `JpaRepository`, `ConsultationJpaRepository` |
-| 요청 DTO | 동작 + 대상 + `RequestDto`, `CreateConsultationRequestDto` |
-| 응답 DTO | 대상 + `ResponseDto`, `ConsultationResponseDto` |
-| 목록 항목 DTO | 대상 + `ListItemResponseDto`, `ConsultationListItemResponseDto` |
-| 애플리케이션 모델 | 변경 입력 `Command`, 조회 입력 `Query`, 처리 결과 `Result` |
+| 웹 요청·응답 VO | `AuthSignUpRequestVo`, `AuthSignUpResponseVo` |
+| 웹 매퍼 | `AuthVoMapper.toSignUpRequestDto`, `toSignUpResponseVo` |
+| 입력 포트와 구현 | `SignUpUseCase.signUp` / `SignUpService`, `GetMeUseCase.getMe` / `GetMeService` |
+| 애플리케이션 요청·결과 DTO | `AuthSignUpRequestDto`, `AuthSignUpResultDto` |
+| 도메인 모델 | `AuthDomain` |
+| 출력 포트와 어댑터 | `AuthRepositoryPort`, `AuthQueryPort` / `AuthRepositoryAdapter` |
+| MySQL 엔티티·레포지토리·매퍼 | `AccountEntity`, `AccountRepository`, `AuthEntityMapper` |
 
-- 같은 개념에는 같은 용어를 쓴다. 수의사는 `veterinarian`처럼 뜻이 드러나게 쓴다.
-- 약어도 한 단어로 취급한다. `ProductApiClient`, `productId`, `imageUrl`로 쓴다.
-- 직접 작성하는 업무 유스케이스와 컨트롤러·웹 어댑터·서비스·포트의 클래스 및 메서드 이름은 `create`, `get`, `update`, `delete`와 대상을 조합한다. 예: `CreatePetService.createPet`, `GetPetPort.getPet`. 등록은 `registration`이나 `register`가 아닌 `create`를 쓴다. 상태 전이는 `update`와 대상·상태를 조합한다. 예: 상담 취소는 `updateConsultationStatus`로 표현하고 상태 값으로 취소를 전달한다. 목록과 조건은 `getPets`, `getPetsByOwnerId`처럼 대상 뒤에 명시한다. `get`의 부재 처리는 반환 계약에 `Optional` 또는 예외로 명시한다.
-- 위 네 동사는 직접 작성하는 업무 행위에 적용한다. 생성 팩토리 `of`/`from`, getter, 변환 메서드, Spring Data가 요구하는 `save`/`findBy...`, 프레임워크 오버라이드 등 기술 API는 해당 API 규칙을 따른다.
-- 참·거짓 필드는 `active`처럼 상태로 이름 짓고 기본형 `boolean` getter는 `isActive()`로 쓴다.
-- 숫자의 단위가 타입에 드러나지 않으면 `timeoutMillis`처럼 이름에 적는다.
-- Java `record` 타입은 사용하지 않는다.
+타입은 PascalCase, 메서드·변수는 lowerCamelCase, 상수·오류 코드는 UPPER_SNAKE_CASE를 사용한다. 유스케이스 이름은 `login`, `signUp`, `getMe`처럼 실제 업무 행위를 표현한다. 같은 개념은 같은 단어로 부르고 숫자의 단위가 불분명하면 이름에 단위를 적는다. Java 모델은 일반 클래스로 작성한다.
 
 ## DTO와 경계 변환
 
-경계 변환 사례는 [예시 코드](#예시-코드)를 참고한다.
+1. 컨트롤러는 `@Valid @RequestBody` 요청 VO를 받고, `VoMapper`가 이를 입력 포트용 요청 DTO로 변환한다. 단순 조회는 인증 주체에서 얻은 식별자나 경로값을 입력 포트에 바로 전달할 수 있다.
+2. 유스케이스는 필요한 출력 포트를 호출하고 결과 DTO를 반환한다. 웹 VO, HTTP 상태, 응답 래퍼는 웹 계층이 소유한다.
+3. 매퍼가 결과 DTO를 응답 VO로 바꾸고 컨트롤러가 상태·헤더·응답 본문을 API 계약에 맞춘다. [AuthController](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/in/web/AuthController.java) · [AuthVoMapper](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/in/web/mapper/AuthVoMapper.java)
 
-- DTO와 애플리케이션 입력·결과 모델은 일반 `class`로 작성한다. 요청 DTO는 `private` 필드를 사용하고, 응답 DTO와 애플리케이션 입력·결과 모델은 `private final` 필드를 사용한다. DTO 클래스 자체에는 `final`을 붙이지 않는다.
-- 응답 DTO와 애플리케이션 모델은 객체 하나를 변환할 때 `from`, 필드 값을 조합할 때 `of` 정적 팩토리를 사용한다. 매핑과 생성은 팩토리 안에서 처리한다.
-- 요청 DTO는 기본 생성자와 필드별 setter로 본문 값을 받는다. 예제와 DTO에서 Jackson 직렬화 어노테이션 사용을 피한다. Bean Validation 제약은 웹 DTO 필드에 작성하고, 어노테이션과 필드를 한 묶음으로 배치한다. 각 제약에 `message`를 명시해 어떤 필드가 어떤 조건을 충족해야 하는지 알린다. 길이·범위·형식을 제한할 때는 `min`, `max`, `regexp` 등 해당 제약의 속성에 API 명세의 기준을 적는다.
-- 필수 여부와 값의 범위는 API 명세에 맞춘다. 누락을 구분해야 하는 숫자·불리언 입력은 Wrapper 타입을 사용한다. PATCH에서 생략과 명시적 `null`을 구분해야 하는 필드는 요청 DTO의 setter에서 값과 호출 여부를 함께 기록한다. 웹 어댑터는 이 둘을 변경 모델로 입력 포트에 전달한다. 예를 들어 `profileMediaId`를 생략하면 기존 연결을 유지하고, 명시적으로 `null`을 보내면 API 명세에 따라 연결을 해제한다. 웹 경계 테스트에서 생략·`null`·값 입력을 각각 확인한다.
-- 컨트롤러는 요청 DTO, 인증된 사용자 식별자와 경로 값을 웹 어댑터에 전달한다. 웹 어댑터는 필요한 값을 추출해 `Command.of(...)` 또는 Query를 만들고 입력 포트를 호출한다.
-- 애플리케이션 모델의 팩토리는 웹 DTO를 인자로 받지 않는다.
-- 웹 어댑터는 서비스의 Result를 `ResponseDto.from(result)`로 변환한 뒤 공통 응답 본문과 HTTP 상태를 지정한다.
-- JPA 엔티티와 도메인 모델은 영속성 어댑터에서 변환한다. 외부 API 모델은 클라이언트 어댑터에서 변환한다.
-
-```text
-요청 흐름: HTTP → 컨트롤러 → 웹 어댑터 → 입력 포트 → 서비스 → 출력 포트 → 영속성 어댑터 → DB
-응답 흐름: DB → 영속성 어댑터 → 서비스 → 웹 어댑터 → 컨트롤러 → HTTP
-모델 변환: 요청 DTO → Command/Query → 도메인 모델 ↔ 영속성 모델
-           결과 모델 → 응답 DTO
-```
-
-이 흐름은 실행 순서다. 타입 참조는 [의존 방향과 계층별 책임](#의존-방향과-계층별-책임)을 따른다.
+Bean Validation은 요청 VO의 필드에 둔다. 필수 여부와 값의 범위는 API 명세를 따르고, 누락을 구분할 숫자·불리언에는 Wrapper 타입을 사용한다. PATCH에서 생략과 명시적 `null`을 구분해야 하면 웹 경계에서 존재 여부를 읽어 변경 의도를 전달한다. 호출자 식별자는 인증된 주체에서 얻는다. 메시지·배치에서도 지켜야 할 업무 규칙은 도메인과 유스케이스에서 검증한다.
 
 ## Lombok과 객체 생성
 
-| 대상 | 사용 기준 |
+| 대상 | 생성 방식 |
 | --- | --- |
-| 컨트롤러·서비스·어댑터 | `private final` 의존성과 `@RequiredArgsConstructor`로 생성자 주입 |
-| 요청 DTO | `@Getter`, `@NoArgsConstructor`, 본문 바인딩에 필요한 필드별 setter |
-| 응답 DTO와 애플리케이션 모델 | `@Getter`, `@RequiredArgsConstructor(access = AccessLevel.PRIVATE)`, `@Builder(access = AccessLevel.PRIVATE)` |
-| 도메인 모델 | 필요한 getter와 명시적 생성자·상태 변경 메서드 |
-| JPA 엔티티 | `@Getter`, `@Entity`, `@Table`, `@NoArgsConstructor(access = AccessLevel.PROTECTED)` 순으로 선언 |
-| 로그가 필요한 어댑터·서비스 | `@Slf4j` |
+| 컨트롤러·서비스·출력 어댑터 | `private final` 협력 객체와 명시적 생성자 |
+| 요청 VO | Jackson이 역직렬화할 수 있는 일반 클래스. KJH 로그인 요청은 `@Getter`, `@NoArgsConstructor`와 필드별 검증을 사용한다. |
+| 요청 DTO | VO 매퍼가 입력값을 조합한다. KJH 로그인 요청 DTO는 빌더를 제공한다. |
+| 결과 DTO·응답 VO | 생성자로 필요한 값을 받아 초기화한다. 매퍼가 응답 VO를 생성한다. |
+| 도메인 모델·JPA 엔티티 | 업무 생성과 복원에 필요한 생성 경로를 명시한다. JPA 기본 생성자는 protected로 둔다. |
 
-- 필드 주입용 `@Autowired`, DTO·도메인·JPA 엔티티의 `@Data`와 클래스 전체 `@Setter`는 금지한다.
-- 필드는 기본 `private`으로 두고 외부에서 필요한 메서드만 공개한다.
-- 도메인과 JPA 엔티티는 필요한 값을 받는 생성자로 초기화한다. DTO의 비공개 빌더 규칙을 엔티티에 적용하지 않는다.
+필드 주입과 클래스 전체에 적용하는 `@Data`·`@Setter`를 피한다. 필드를 기본 `private`으로 두고 필요한 동작만 공개한다. [AuthLoginRequestVo](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/in/web/vo/AuthLoginRequestVo.java) · [AuthLoginRequestDto](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/application/port/in/dto/AuthLoginRequestDto.java)
 
 ## 도메인 규칙
 
-- 업무 필수값·불변 조건 검증, 상태 전이 허용 여부와 계산은 서비스에서 판단한다. 도메인은 서비스가 결정한 값을 보유하고 변경을 반영한다. 업무 검증을 서비스에 두는 선택은 헥사고날의 의존 방향과 양립하지만, 유효하지 않은 도메인 상태를 생성할 위험이 있다. HTTP·메시지·배치 등 모든 신규 업무 입력과 상태 변경은 동일한 입력 포트와 서비스 검증을 통과시킨다. 영속성 복원은 별도 경로로 구분하고 손상된 데이터는 정상 업무 결과로 취급하지 않는다.
-- 여러 객체의 조회·저장과 외부 요청 순서도 서비스에서 조정한다.
+- 도메인 모델은 Spring, JPA, Jackson 및 외부 SDK에 의존하지 않는 Java 객체로 작성한다.
+- 한 도메인 상태만으로 판단할 수 있는 불변 조건과 상태 전이는 도메인 메서드에서 검증한다. 여러 객체의 조회, 중복 확인, 권한 확인과 외부 요청 순서는 유스케이스 서비스가 조정한다. [AuthDomain](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/domain/model/AuthDomain.java) · [SignUpService](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/application/service/command/SignUpService.java)
+- 신규 업무 입력과 상태 변경은 같은 업무 규칙을 통과시킨다. 영속성 복원은 별도 경로로 다루고 손상된 데이터를 정상 결과로 취급하지 않는다.
+
 - 현재 시각이 업무 판단에 필요하면 서비스에서 `Clock` 등으로 얻어 테스트에서 시간을 제어할 수 있게 한다.
 - 날짜와 시각은 의미에 맞는 타입으로 표현한다. API 오프셋·시간대와 DB 시각 변환 기준은 계약과 스키마에 맞춰 어댑터에서 명시한다.
 - 금액·코인 계산은 요구사항의 단위와 반올림 기준을 따른다. 정확한 소수 계산에는 `BigDecimal`, 정수 단위에는 범위를 검토한 정수 타입을 사용한다.
 
 ## 영속성과 JPA 엔티티
 
-- `JpaRepository`, Querydsl, JPA 엔티티와 매핑 코드는 `adapter.out.persistence`에 둔다. Spring Data 인터페이스는 `JpaRepository<엔티티, ID>`를 상속하고 `@Repository`를 중복 선언하지 않는다.
-- JPA 엔티티의 테이블·컬럼·식별자 생성 전략·필수값·제약은 ERD와 실제 마이그레이션에 맞춘다.
+- MySQL 어댑터에서 JPA 엔티티는 `adapter.out.mysql.entity`, Spring Data 인터페이스와 커스텀 쿼리는 `repository`, 도메인과 엔티티 사이의 매퍼는 `mapper`에 둔다. Spring Data 인터페이스는 `JpaRepository<엔티티, ID>`를 상속하고 `@Repository`를 중복 선언하지 않는다.
+- JPA 엔티티는 DB 매핑을 담당하고, 도메인과 유스케이스가 업무 규칙을 담당한다. 테이블·컬럼·식별자 생성 전략·필수값·제약은 ERD와 실제 마이그레이션에 맞춘다.
 - 저장 시 도메인 모델을 JPA 엔티티에 반영하고, 생성된 ID 등 이후 흐름에 필요한 저장 결과를 포트 반환값에 담는다.
 - 도메인 객체의 변경을 영속화할 때는 저장 포트를 명시적으로 호출한다. 도메인 객체는 JPA 변경 감지 대상이 아니다.
 - 기존 데이터를 수정할 때는 식별자, 기존 감사 시각, 삭제 상태와 연관관계를 보존한다. 전달되지 않은 필드를 새 엔티티의 기본값으로 덮어쓰지 않는다.
@@ -301,9 +153,28 @@ spharos8th-mas-userservice/
 
 도메인 모델의 관계는 업무에 필요한 객체·값·식별자로 표현한다. JPA 연관관계 어노테이션은 영속성 어댑터 안에 둔다.
 
+### 연관관계와 ID 참조 예시
+
+같은 서비스의 상품 이미지 JPA 엔티티에서 상품을 탐색해야 하는 경우 다음 필드를 둔다. 아래 코드는 엔티티 필드의 발췌다.
+
+```java
+@ManyToOne(fetch = FetchType.LAZY, optional = false)
+@JoinColumn(name = "product_id", nullable = false)
+private ProductEntity product;
+```
+
+다른 서비스의 상품을 참조하는 주문 항목 JPA 엔티티에는 외부 식별자를 저장한다.
+
+```java
+@Column(name = "product_id", nullable = false)
+private Long productId;
+```
+
 ### BaseEntity와 소프트 삭제
 
-- 공통 JPA 상위 클래스 `BaseEntity`는 `global.persistence`에 둔다. 도메인 모델은 이를 상속하지 않는다.
+[BaseEntity](#베이스-엔티티--baseentityjava)와 [감사 설정](#감사-설정--jpaauditingconfigjava) 예제를 함께 적용한다.
+
+- 공통 JPA 상위 클래스 `BaseEntity`는 `adapter.out.mysql.entity`에 둔다. 도메인 모델은 이를 상속하지 않는다.
 - `createdAt`, `updatedAt`, `deletedAt`을 공유하는 테이블만 해당 상위 클래스를 적용한다. 컬럼 구성이 다른 엔티티는 스키마에 맞는 필드를 직접 선언하거나 필요한 감사 필드만 공유한다.
 - JPA Auditing을 사용하는 서비스는 설정에서 `@EnableJpaAuditing`을 활성화하고 생성·수정 시각 저장을 검증한다.
 - 소프트 삭제 시각을 변경하는 저장 동작과 삭제된 데이터를 제외하는 조회 조건을 함께 구현한다. 단건·목록·존재 확인·집계와 관련 첨부 조회에 동일한 접근 정책을 적용한다.
@@ -329,18 +200,19 @@ spharos8th-mas-userservice/
 
 ## API와 공통 응답
 
-- HTTP 경로·메서드·상태·필드·페이지네이션은 [API 공통 계약](../api/README.md#공통-계약-초안)과 해당 도메인 명세를 따른다. 웹 어댑터는 `/api` 경로와 계약의 응답 형식을 구현한다.
-- 컨트롤러에 `@RestController`, 공통 경로에 `@RequestMapping`, 엔드포인트에 HTTP 메서드별 매핑을 사용한다. JSON 본문 검증은 `@Valid @RequestBody`로 수행한다. 본문은 등록할 값이고 헤더는 인증 토큰 등 요청 메타데이터다. 인증 사용자 식별자는 인증된 보안 컨텍스트나 신뢰할 수 있는 게이트웨이 계약으로 전달한다. 클라이언트가 입력한 본문이나 임의 헤더의 사용자 ID는 인증 근거로 사용하지 않는다.
-- `ApiResponse<T>`는 `global.web.response`에 둔다. `success(data)`는 성공 본문을, `error(code, message)`는 오류 본문을 만든다. HTTP 상태는 웹 어댑터의 `ResponseEntity`에서 지정한다.
-- 기존 API를 수정할 때는 서비스별로 공개된 요청·응답 계약을 우선한다. 현재 인증 서비스의 오류 필드 `title`, `status`, `detail`, `code`는 기존 계약을 유지하고, 공통 형식 전환이 합의된 작업에서 변경한다.
-- 공통 형식을 적용하는 API의 성공은 `{"data":{"balanceCoins":7000}}`, 오류는 `{"code":"VALIDATION_ERROR","message":"요청 값이 올바르지 않습니다."}` 형식을 따른다. 사용하지 않는 `null` 필드는 서비스의 응답 직렬화 설정에서 제외한다.
+- HTTP 경로·메서드·상태·필드·페이지네이션은 [API 공통 계약](../api/README.md#공통-계약-초안)과 해당 도메인 명세를 따른다. 외부 요청은 `/{서비스명}/api/...`를 사용한다. 웹 어댑터는 Gateway가 서비스명 접두사를 제거한 내부 경로와 계약의 응답 형식을 구현한다.
+- 컨트롤러에 `@RestController`, 공통 경로에 `@RequestMapping`, 엔드포인트에 HTTP 메서드별 매핑을 사용한다. JSON 본문 검증은 `@Valid @RequestBody`로 수행한다. 본문은 등록할 값이고 헤더는 인증 토큰 등 요청 메타데이터다. 인증 사용자 식별자는 인증된 보안 컨텍스트나 신뢰할 수 있는 게이트웨이 계약을 통해 전달하며, 클라이언트가 임의로 설정할 수 있는 사용자 ID 헤더를 인증 근거로 신뢰하지 않는다.
+- `ApiResponse<T>`는 `adapter.in.web.response`에 둔다. KJH 인증 서비스는 `ApiResponse.of(code, message, data)`를 사용한다. 상태가 고정된 메서드는 `@ResponseStatus`, 헤더나 동적 상태가 필요한 메서드는 `ResponseEntity`를 사용한다.
+- API 공통 계약 초안을 따르는 서비스의 성공은 `{"data":{"balanceCoins":7000}}`, 오류는 `{"code":"VALIDATION_ERROR","message":"요청 값이 올바르지 않습니다."}` 형식을 따른다. 공통 래퍼의 사용하지 않는 필드는 직렬화에서 제외한다.
 - `204`, 본문 없는 `202`, 파일 응답과 `302` 리다이렉트는 API 명세의 본문 규칙을 따른다.
 
 ## 예외와 오류 처리
 
-- 업무 규칙 위반은 기술 독립적인 `BusinessException`과 `ErrorCode`로 표현한다. 공통 타입은 `shared.exception`에 두고 코드와 공개 가능한 기본 메시지를 관리한다.
+[업무 예외](#비즈니스-예외--businessexceptionjava), [오류 코드](#오류-코드--errorcodejava), [HTTP 매핑](#http-오류-매핑--errorcodehttpmapperjava), [전역 핸들러](#전역-예외-핸들러--globalexceptionhandlerjava)의 전체 코드는 공통 클래스 예제에 있다.
+
+- 업무 규칙 위반은 기술 독립적인 `BusinessException`과 `ErrorCode`로 표현한다. 공통 타입은 `domain.exception`에 두고 코드와 공개 가능한 기본 메시지를 관리한다.
 - `BusinessException`은 `RuntimeException`을 상속하고 오류 코드를 보관한다. 기본 메시지, 공개 가능한 사용자 메시지 또는 원인 예외를 지정할 수 있다.
-- `ErrorCode`는 업무 실패의 식별자와 메시지만 가진다. HTTP 요청 형식·메서드 등 전송 계층 전용 실패는 웹 계층의 `WebErrorCode`에 둔다. `HttpStatus`와 업무 오류의 HTTP 매핑은 `global.web.exception.ErrorCodeHttpMapper` 등 웹 계층에서 관리한다.
+- `ErrorCode`는 업무 실패의 식별자와 메시지만 가진다. HTTP 요청 형식·메서드 등 전송 계층 전용 실패는 웹 계층의 `WebErrorCode`에 둔다. `HttpStatus`와 업무 오류의 HTTP 매핑은 `adapter.in.web.exception.ErrorCodeHttpMapper` 등 웹 계층에서 관리한다.
 - `GlobalExceptionHandler`는 `@RestControllerAdvice`로 업무 예외, 입력 오류, 예상하지 못한 오류를 공통 응답에 매핑한다. 업무 코드별 HTTP 상태는 해당 API 명세에 맞춰 명시적으로 매핑하고 누락을 테스트한다.
 - Spring MVC 요청 오류는 상태와 필요한 헤더를 보존한다. 예상하지 못한 오류는 서버에 원인을 기록하고 클라이언트에는 기본 500 메시지를 반환한다.
 - Spring Security 필터의 인증·인가 오류는 `AuthenticationEntryPoint`, `AccessDeniedHandler`에서 같은 오류 형식으로 반환한다.
@@ -351,7 +223,7 @@ spharos8th-mas-userservice/
 
 | 대상 | 확인할 내용 |
 | --- | --- |
-| 도메인 단위 테스트 | 서비스가 전달한 상태의 보유와 변경 반영을 검증한다. |
+| 도메인 단위 테스트 | 업무 불변 조건과 상태 변경을 검증한다. |
 | 유스케이스 단위 테스트 | 입력 포트를 호출하고 출력 포트의 Fake·Mock으로 업무 검증·계산·상태 변경과 성공·실패 및 권한 조건을 검증한다. |
 | 웹 어댑터 테스트 | 입력 검증, 인증 정보 변환, HTTP 상태·헤더·JSON 필드값과 예외 매핑을 확인한다. |
 | 영속성 통합 테스트 | 실제 대상 DB에서 매핑, 조회 조건, 제약, 저장·롤백·동시성 동작을 확인한다. |
@@ -364,20 +236,9 @@ spharos8th-mas-userservice/
 - 아키텍처 검증은 서비스의 업무 모듈을 포함해 [의존 방향과 계층별 책임](#의존-방향과-계층별-책임)을 확인한다. ArchUnit을 도입한 서비스는 패키지·타입 규칙과 모듈 순환 검사를 자동화하고 서비스 어노테이션의 허용 범위를 검사 설정에 반영한다. 그 외에는 코드 리뷰로 확인한다.
 - Mock·단위 테스트 통과를 실제 DB·외부 API 검증 완료로 표현하지 않는다. 실행한 환경과 미검증 범위를 보고한다.
 
-### 아키텍처 테스트 · ArchitectureTest.java
+### 테스트 이름 예시
 
-원본 `ArchitectureTest`에서 애플리케이션이 어댑터에 의존하지 않는지 확인하는 부분이다. 루이쿠리에 적용할 때는 서비스 루트 패키지를 검사 대상으로 삼고, 어댑터 패턴을 원본의 `..adaptor..`에서 루이쿠리의 `..adapter..`로 바꾼다.
-
-```java
-    @Test
-    void applicationShouldNotDependOnAdapters() {
-        ArchRule rule = noClasses()
-                .that().resideInAPackage("..application..")
-                .should().dependOnClassesThat().resideInAnyPackage("..adaptor..");
-
-        rule.check(importedClasses);
-    }
-```
+가격이 0인 상품 생성을 거부하는 테스트라면 `rejectsZeroPrice`와 `@DisplayName("가격이 0이면 상품 생성에 실패한다")`처럼 조건과 결과를 드러낸다.
 
 ## 코드 서식과 주석
 
@@ -397,765 +258,331 @@ spharos8th-mas-userservice/
 ## 설정과 로깅
 
 - 비밀번호·API 키·토큰은 코드나 공유 설정 파일에 저장하지 않는다. 환경 변수 등 서비스의 비밀값 주입 방식으로 전달한다.
-- 외부 기술 설정은 `global.config` 또는 기능별 어댑터 설정에 둔다. 도메인이 환경 변수나 설정 파일을 직접 읽지 않도록 한다.
+- 외부 기술 설정은 `config` 또는 기능별 어댑터 설정에 둔다. 도메인이 환경 변수나 설정 파일을 직접 읽지 않도록 한다.
 - 로그에는 실패 맥락과 추적 식별자를 남기고, 요청·응답 본문과 개인정보·인증 정보를 그대로 기록하지 않는다.
 - 동일한 예외를 여러 계층에서 반복 기록하지 않도록 처리 책임이 있는 경계에서 기록한다.
 
-## 예시 코드
+## 실제 구현 예제
 
-참고 저장소의 커밋 `1ea4ccb`에서 회원가입·로그인에 연결되는 핵심 파일을 가져왔다. 각 파일명을 펼치면 패키지 선언부터 전체 코드를 볼 수 있다. 루이쿠리에서 기능을 작성할 때는 위 패키지 배치와 응답 형식 규칙을 따른다.
+### 회원가입 · Command
 
-### 컨트롤러와 웹 매퍼
-
-<details>
-<summary>AuthController.java</summary>
+회원가입 컨트롤러는 `AuthSignUpRequestVo`를 검증하고 `AuthVoMapper`와 `SignUpUseCase`를 호출한다. 다음은 실제 메서드의 호출을 단계별로 펼친 예다. 인증 서비스는 생성 성공을 201로 반환한다. [AuthController](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/in/web/AuthController.java)
 
 ```java
-package com.spharos.userservice.adaptor.in.web;
+@PostMapping("/auth/sign-up")
+@ResponseStatus(HttpStatus.CREATED)
+public ApiResponse<AuthSignUpResponseVo> signUp(@Valid @RequestBody AuthSignUpRequestVo request) {
+    AuthSignUpRequestDto input = authVoMapper.toSignUpRequestDto(request);
+    AuthSignUpResultDto result = signUpUseCase.signUp(input);
+    return success(authVoMapper.toSignUpResponseVo(result));
+}
+```
 
-import com.spharos.userservice.adaptor.in.web.security.LoginUser;
-import com.spharos.userservice.adaptor.in.web.mapper.AuthVoMapper;
-import com.spharos.userservice.adaptor.in.web.vo.AuthLoginRequestVo;
-import com.spharos.userservice.adaptor.in.web.vo.AuthLoginResponseVo;
-import com.spharos.userservice.adaptor.in.web.vo.AuthMeResponseVo;
-import com.spharos.userservice.adaptor.in.web.vo.AuthSignUpRequestVo;
-import com.spharos.userservice.adaptor.in.web.vo.AuthSignUpResponseVo;
-import com.spharos.userservice.application.port.in.AuthUseCase;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
+유스케이스 인터페이스는 `application.port.in.command`, 구현 서비스는 `application.service.command`에서 확인한다. MySQL 어댑터는 출력 포트를 구현하고 엔티티 변환을 `AuthEntityMapper`에 위임한다. [SignUpUseCase](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/application/port/in/command/SignUpUseCase.java) · [SignUpService](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/application/service/command/SignUpService.java) · [AuthRepositoryAdapter](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/out/mysql/AuthRepositoryAdapter.java) · [AuthEntityMapper](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/out/mysql/mapper/AuthEntityMapper.java)
+
+### 내 정보 조회 · Query
+
+컨트롤러가 인증 주체에서 식별자를 얻어 조회 입력 포트에 전달한다. 조회 서비스는 `@Transactional(readOnly = true)`에서 `AuthQueryPort`를 호출하고 결과 DTO를 조립한다. 컨트롤러가 VO 매퍼를 통해 응답을 만든다. [GetMeUseCase](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/application/port/in/query/GetMeUseCase.java) · [GetMeService](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/application/service/query/GetMeService.java) · [AuthVoMapper](../../../참고/KJH-auth-service/KJH-auth-service/src/main/java/com/louiekury/auth/adapter/in/web/mapper/AuthVoMapper.java)
+
+```java
+@GetMapping("/auth/me")
+public ApiResponse<AuthMeResponseVo> me(@AuthenticationPrincipal LoginUser loginUser) {
+    AuthMeResultDto result = getMeUseCase.getMe(loginUser.getAuthUuid());
+    return success(authVoMapper.toMeResponseVo(result));
+}
+```
+
+인증 컨트롤러 구현에는 클래스 경로 `/api`와 메서드 경로 `/auth/...`를 조합한다. 게시판 목록을 구현할 때는 외부 명세는 `GET /board-service/api/boards`, 컨트롤러 매핑은 `GET /api/boards`다. [커뮤니티 API 명세](../api/community.md)
+
+## 공통 클래스 예제
+
+아래는 공통 API 계약을 사용하는 상품 서비스의 예제다. 응답 필드와 업무 오류 코드는 대상 서비스의 계약을 따른다. HTTP 응답·예외 매핑은 웹 계층, 업무 예외는 `domain.exception`, 감사 필드는 영속성 어댑터에 둔다.
+
+### 공통 API 응답 · ApiResponse.java
+
+success와 error 정적 팩토리를 사용하고 비공개 빌더로 생성한다.
+
+```java
+package com.louiekury.product.adapter.in.web.response;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.Objects;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+@Getter
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+@Builder(access = AccessLevel.PRIVATE)
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class ApiResponse<T> {
+
+    private final String code;
+    private final String message;
+    private final T data;
+
+    public static <T> ApiResponse<T> success(T data) {
+        return ApiResponse.<T>builder()
+            .data(Objects.requireNonNull(data, "data"))
+            .build();
+    }
+
+    public static ApiResponse<Void> error(String code, String message) {
+        return ApiResponse.<Void>builder()
+            .code(Objects.requireNonNull(code, "code"))
+            .message(Objects.requireNonNull(message, "message"))
+            .build();
+    }
+}
+```
+
+### 비즈니스 예외 · BusinessException.java
+
+업무 코드, 공개 가능한 메시지와 원인 예외를 보관한다.
+
+```java
+package com.louiekury.product.domain.exception;
+
+import lombok.Getter;
+
+@Getter
+public class BusinessException extends RuntimeException {
+
+    private final ErrorCode errorCode;
+
+    public BusinessException(ErrorCode errorCode) {
+        this(errorCode, errorCode.getMessage());
+    }
+
+    public BusinessException(ErrorCode errorCode, String message) {
+        super(message);
+        this.errorCode = errorCode;
+    }
+
+    public BusinessException(ErrorCode errorCode, Throwable cause) {
+        super(errorCode.getMessage(), cause);
+        this.errorCode = errorCode;
+    }
+}
+```
+
+### 오류 코드 · ErrorCode.java
+
+HTTP 상태를 필드에 포함하지 않는다. 아래 코드는 예제용이며 실제 업무 코드는 API 명세에 맞춘다.
+
+```java
+package com.louiekury.product.domain.exception;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+@Getter
+@RequiredArgsConstructor
+public enum ErrorCode {
+
+    // 참고용 예시 코드입니다.
+    PRODUCT_NOT_FOUND("상품을 찾을 수 없습니다."),
+    INVALID_PRODUCT("상품 이름과 가격이 올바르지 않습니다.");
+
+    private final String message;
+}
+```
+
+### HTTP 오류 매핑 · ErrorCodeHttpMapper.java
+
+업무 코드의 HTTP 표현을 웹 계층에서 정한다. 모든 상수를 명시적으로 매핑한다.
+
+```java
+package com.louiekury.product.adapter.in.web.exception;
+
+import com.louiekury.product.domain.exception.ErrorCode;
+import org.springframework.http.HttpStatus;
+
+public final class ErrorCodeHttpMapper {
+
+    private ErrorCodeHttpMapper() {
+    }
+
+    public static HttpStatus toStatus(ErrorCode code) {
+        return switch (code) {
+            case INVALID_PRODUCT -> HttpStatus.BAD_REQUEST;
+            case PRODUCT_NOT_FOUND -> HttpStatus.NOT_FOUND;
+        };
+    }
+}
+```
+
+### 웹 오류 코드 · WebErrorCode.java
+
+HTTP 요청과 인증 처리에서만 사용하는 코드는 웹 경계에 둔다. 업무 코드에는 HTTP 상태를 추가하지 않는다.
+
+```java
+package com.louiekury.product.adapter.in.web.exception;
+
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
-
-@Tag(name = "Auth", description = "회원 인증 API")
-@RequiredArgsConstructor
-@RequestMapping("/api/v1")
-@RestController
-public class AuthController {
-
-    private final AuthUseCase authUseCase;
-    private final AuthVoMapper authVoMapper;
-
-    @Operation(
-            summary = "회원가입",
-            description = "신규 회원을 등록합니다."
-    )
-    @ApiResponse(responseCode = "201", description = "회원가입 성공")
-    @ApiResponse(responseCode = "400", description = "요청 값 검증 실패")
-    @ApiResponse(responseCode = "409", description = "loginId 또는 email 중복")
-    @PostMapping("/auth/sign-up")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AuthSignUpResponseVo signUp(@Valid @RequestBody AuthSignUpRequestVo authSignUpRequestVo) {
-        return authVoMapper.toSignUpResponseVo(
-                authUseCase.signUp(authVoMapper.toSignUpRequestDto(authSignUpRequestVo))
-        );
-    }
-
-    @Operation(
-            summary = "로그인",
-            description = "loginId와 password로 인증하고 JWT 액세스 토큰을 발급합니다."
-    )
-    @ApiResponse(responseCode = "200", description = "로그인 성공")
-    @ApiResponse(responseCode = "400", description = "요청 값 검증 실패")
-    @ApiResponse(responseCode = "401", description = "loginId 또는 password 불일치")
-    @PostMapping("/auth/login")
-    public AuthLoginResponseVo login(@Valid @RequestBody AuthLoginRequestVo authLoginRequestVo) {
-        return authVoMapper.toLoginResponseVo(
-                authUseCase.login(authVoMapper.toLoginRequestDto(authLoginRequestVo))
-        );
-    }
-
-    @Operation(
-            summary = "내 정보",
-            description = "액세스 토큰에 담긴 회원 식별자를 반환합니다."
-    )
-    @SecurityRequirement(name = "bearerAuth")
-    @ApiResponse(responseCode = "200", description = "인증된 회원")
-    @ApiResponse(responseCode = "401", description = "토큰 없음, 위조, 만료")
-    @GetMapping("/auth/me")
-    public AuthMeResponseVo me(@AuthenticationPrincipal LoginUser loginUser) {
-        return new AuthMeResponseVo(loginUser.getAuthUuid(), loginUser.getLoginId());
-    }
-}
-```
-
-</details>
-
-<details>
-<summary>AuthVoMapper.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.in.web.mapper;
-
-import com.spharos.userservice.adaptor.in.web.vo.AuthLoginRequestVo;
-import com.spharos.userservice.adaptor.in.web.vo.AuthLoginResponseVo;
-import com.spharos.userservice.adaptor.in.web.vo.AuthSignUpRequestVo;
-import com.spharos.userservice.adaptor.in.web.vo.AuthSignUpResponseVo;
-import com.spharos.userservice.application.port.in.dto.AuthLoginRequestDto;
-import com.spharos.userservice.application.port.in.dto.AuthLoginResultDto;
-import com.spharos.userservice.application.port.in.dto.AuthSignUpRequestDto;
-import com.spharos.userservice.application.port.in.dto.AuthSignUpResultDto;
-import org.springframework.stereotype.Component;
-
-@Component
-public class AuthVoMapper {
-
-    public AuthSignUpRequestDto toSignUpRequestDto(AuthSignUpRequestVo vo) {
-        return AuthSignUpRequestDto.builder()
-                .loginId(vo.getLoginId())
-                .password(vo.getPassword())
-                .email(vo.getEmail())
-                .name(vo.getName())
-                .build();
-    }
-
-    public AuthSignUpResponseVo toSignUpResponseVo(AuthSignUpResultDto resultDto) {
-        return new AuthSignUpResponseVo(resultDto.getAuthUuid(), resultDto.getLoginId());
-    }
-
-    public AuthLoginRequestDto toLoginRequestDto(AuthLoginRequestVo vo) {
-        return AuthLoginRequestDto.builder()
-                .loginId(vo.getLoginId())
-                .password(vo.getPassword())
-                .build();
-    }
-
-    public AuthLoginResponseVo toLoginResponseVo(AuthLoginResultDto resultDto) {
-        return new AuthLoginResponseVo(
-                resultDto.getAuthUuid(),
-                resultDto.getLoginId(),
-                resultDto.getAccessToken()
-        );
-    }
-}
-```
-
-</details>
-
-### 웹 요청·응답 VO
-
-<details>
-<summary>AuthSignUpRequestVo.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.in.web.vo;
-
-import com.spharos.userservice.domain.model.AuthDomain;
-import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
 
 @Getter
-@NoArgsConstructor
-@Schema(description = "회원가입 요청")
-public class AuthSignUpRequestVo {
+@RequiredArgsConstructor
+public enum WebErrorCode {
+    VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않습니다."),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "대상을 찾을 수 없습니다."),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
+    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다.");
 
-    @NotBlank(message = "loginId는 필수입니다.")
-    @Size(min = 4, message = "loginId는 4자 이상이어야 합니다.")
-    @Schema(description = "로그인 ID", example = "testuser")
-    private String loginId;
+    private final HttpStatus status;
+    private final String message;
+}
+```
 
-    @NotBlank(message = "password는 필수입니다.")
-    @Size(min = 8, message = "password는 8자 이상이어야 합니다.")
-    @Schema(description = "비밀번호", example = "password123")
-    private String password;
+### 전역 예외 핸들러 · GlobalExceptionHandler.java
 
-    @NotBlank(message = "email은 필수입니다.")
-    @Pattern(regexp = AuthDomain.EMAIL_REGEX, message = "email 형식이 올바르지 않습니다.")
-    @Schema(description = "이메일", example = "test@example.com")
-    private String email;
+업무 예외와 Spring MVC 오류를 공통 오류 본문으로 변환한다. Spring Security 필터에서 발생한 실패는 별도 AuthenticationEntryPoint·AccessDeniedHandler에서도 같은 ApiResponse.error 형식을 사용한다.
 
-    @NotBlank(message = "name은 필수입니다.")
-    @Schema(description = "이름", example = "홍길동")
-    private String name;
+```java
+package com.louiekury.product.adapter.in.web.exception;
 
-    public void setLoginId(String loginId) {
-        this.loginId = trimToNull(loginId);
+import com.louiekury.product.adapter.in.web.response.ApiResponse;
+import com.louiekury.product.domain.exception.BusinessException;
+import com.louiekury.product.domain.exception.ErrorCode;
+import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException exception) {
+        ErrorCode code = exception.getErrorCode();
+        return ResponseEntity.status(ErrorCodeHttpMapper.toStatus(code))
+            .body(ApiResponse.error(code.name(), exception.getMessage()));
     }
 
-    public void setPassword(String password) {
-        this.password = password;
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleValidation() {
+        return build(WebErrorCode.VALIDATION_ERROR);
     }
 
-    public void setEmail(String email) {
-        this.email = trimToNull(email);
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAuthentication() {
+        return build(WebErrorCode.UNAUTHORIZED);
     }
 
-    public void setName(String name) {
-        this.name = trimToNull(name);
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied() {
+        return build(WebErrorCode.FORBIDDEN);
     }
 
-    private static String trimToNull(String value) {
-        if (value == null) {
-            return null;
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleException(Exception exception) {
+        if (exception instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()) {
+            return handleRequestError(error);
         }
-        return value.trim();
-    }
-}
-```
-
-</details>
-
-<details>
-<summary>AuthSignUpResponseVo.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.in.web.vo;
-
-import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-
-@Getter
-@AllArgsConstructor
-@Schema(description = "회원가입 응답")
-public class AuthSignUpResponseVo {
-
-    @Schema(description = "회원 UUID", example = "550e8400-e29b-41d4-a716-446655440000")
-    private final String authUuid;
-
-    @Schema(description = "로그인 ID", example = "testuser")
-    private final String loginId;
-}
-```
-
-</details>
-
-<details>
-<summary>AuthLoginRequestVo.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.in.web.vo;
-
-import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-
-@Getter
-@NoArgsConstructor
-@Schema(description = "로그인 요청")
-public class AuthLoginRequestVo {
-
-    @NotBlank(message = "loginId는 필수입니다.")
-    @Schema(description = "로그인 ID", example = "testuser")
-    private String loginId;
-
-    @NotBlank(message = "password는 필수입니다.")
-    @Schema(description = "비밀번호", example = "password123")
-    private String password;
-
-    public void setLoginId(String loginId) {
-        this.loginId = loginId == null ? null : loginId.trim();
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
-    }
-}
-```
-
-</details>
-
-<details>
-<summary>AuthLoginResponseVo.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.in.web.vo;
-
-import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
-
-@Getter
-@RequiredArgsConstructor
-@Schema(description = "로그인 응답")
-public class AuthLoginResponseVo {
-
-    @Schema(description = "회원 UUID")
-    private final String authUuid;
-
-    @Schema(description = "로그인 ID")
-    private final String loginId;
-
-    @Schema(description = "액세스 토큰")
-    private final String accessToken;
-}
-```
-
-</details>
-
-<details>
-<summary>AuthMeResponseVo.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.in.web.vo;
-
-import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
-
-@Getter
-@RequiredArgsConstructor
-@Schema(description = "인증된 회원")
-public class AuthMeResponseVo {
-
-    @Schema(description = "회원 UUID", example = "550e8400-e29b-41d4-a716-446655440000")
-    private final String authUuid;
-
-    @Schema(description = "로그인 ID", example = "testuser")
-    private final String loginId;
-}
-```
-
-</details>
-
-### 입력 포트와 애플리케이션 DTO
-
-<details>
-<summary>AuthUseCase.java</summary>
-
-```java
-package com.spharos.userservice.application.port.in;
-
-import com.spharos.userservice.application.port.in.dto.AuthLoginRequestDto;
-import com.spharos.userservice.application.port.in.dto.AuthLoginResultDto;
-import com.spharos.userservice.application.port.in.dto.AuthSignUpRequestDto;
-import com.spharos.userservice.application.port.in.dto.AuthSignUpResultDto;
-
-public interface AuthUseCase {
-
-    AuthSignUpResultDto signUp(AuthSignUpRequestDto authSignUpRequestDto);
-
-    AuthLoginResultDto login(AuthLoginRequestDto authLoginRequestDto);
-}
-```
-
-</details>
-
-<details>
-<summary>AuthSignUpRequestDto.java</summary>
-
-```java
-package com.spharos.userservice.application.port.in.dto;
-
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-
-@Getter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
-public class AuthSignUpRequestDto {
-
-    private String loginId;
-    private String password;
-    private String email;
-    private String name;
-
-}
-```
-
-</details>
-
-<details>
-<summary>AuthSignUpResultDto.java</summary>
-
-```java
-package com.spharos.userservice.application.port.in.dto;
-
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-
-@Getter
-@AllArgsConstructor
-public class AuthSignUpResultDto {
-
-    private final String authUuid;
-    private final String loginId;
-}
-```
-
-</details>
-
-<details>
-<summary>AuthLoginRequestDto.java</summary>
-
-```java
-package com.spharos.userservice.application.port.in.dto;
-
-import lombok.Builder;
-import lombok.Getter;
-
-@Getter
-@Builder
-public class AuthLoginRequestDto {
-
-    private final String loginId;
-    private final String password;
-}
-```
-
-</details>
-
-<details>
-<summary>AuthLoginResultDto.java</summary>
-
-```java
-package com.spharos.userservice.application.port.in.dto;
-
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
-
-@Getter
-@RequiredArgsConstructor
-public class AuthLoginResultDto {
-
-    private final String authUuid;
-    private final String loginId;
-    private final String accessToken;
-}
-```
-
-</details>
-
-### 애플리케이션 서비스
-
-<details>
-<summary>AuthService.java</summary>
-
-```java
-package com.spharos.userservice.application.service;
-
-import com.spharos.userservice.application.port.in.AuthUseCase;
-import com.spharos.userservice.application.port.in.dto.AuthLoginRequestDto;
-import com.spharos.userservice.application.port.in.dto.AuthLoginResultDto;
-import com.spharos.userservice.application.port.in.dto.AuthSignUpRequestDto;
-import com.spharos.userservice.application.port.in.dto.AuthSignUpResultDto;
-import com.spharos.userservice.application.port.out.AuthRepositoryPort;
-import com.spharos.userservice.application.port.out.PasswordEncoderPort;
-import com.spharos.userservice.application.port.out.TokenProviderPort;
-import com.spharos.userservice.domain.exception.DuplicateEmailException;
-import com.spharos.userservice.domain.exception.DuplicateLoginIdException;
-import com.spharos.userservice.domain.exception.InvalidCredentialsException;
-import com.spharos.userservice.domain.model.AuthDomain;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-@Service
-public class AuthService implements AuthUseCase {
-
-    private final AuthRepositoryPort authRepositoryPort;
-    private final PasswordEncoderPort passwordEncoderPort;
-    private final TokenProviderPort tokenProviderPort;
-
-    public AuthService(
-            AuthRepositoryPort authRepositoryPort,
-            PasswordEncoderPort passwordEncoderPort,
-            TokenProviderPort tokenProviderPort
-    ) {
-        this.authRepositoryPort = authRepositoryPort;
-        this.passwordEncoderPort = passwordEncoderPort;
-        this.tokenProviderPort = tokenProviderPort;
-    }
-
-    @Override
-    @Transactional
-    public AuthSignUpResultDto signUp(AuthSignUpRequestDto authSignUpRequestDto) {
-        AuthDomain authDomain = AuthDomain.createSignUp(
-                authSignUpRequestDto.getLoginId(),
-                authSignUpRequestDto.getPassword(),
-                authSignUpRequestDto.getEmail(),
-                authSignUpRequestDto.getName()
-        );
-
-        if (authRepositoryPort.existsByLoginId(authDomain.getLoginId())) {
-            throw new DuplicateLoginIdException(authDomain.getLoginId());
+        log.error("요청 처리 중 예상하지 못한 예외가 발생했습니다.", exception);
+        if (exception instanceof ErrorResponse error) {
+            return ResponseEntity.status(error.getStatusCode())
+                .headers(error.getHeaders())
+                .body(errorBody(WebErrorCode.INTERNAL_SERVER_ERROR));
         }
-        if (authRepositoryPort.existsByEmail(authDomain.getEmail())) {
-            throw new DuplicateEmailException(authDomain.getEmail());
-        }
-
-        AuthDomain encodedAuthDomain = authDomain.withEncodedPassword(
-                passwordEncoderPort.encode(authDomain.getPassword())
-        );
-
-        authRepositoryPort.save(encodedAuthDomain);
-
-        return new AuthSignUpResultDto(encodedAuthDomain.getAuthUuid(), encodedAuthDomain.getLoginId());
+        return build(WebErrorCode.INTERNAL_SERVER_ERROR);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public AuthLoginResultDto login(AuthLoginRequestDto authLoginRequestDto) {
-        AuthDomain authDomain = authRepositoryPort.findByLoginId(authLoginRequestDto.getLoginId())
-                .orElseThrow(InvalidCredentialsException::new);
+    private ResponseEntity<ApiResponse<Void>> handleRequestError(ErrorResponse error) {
+        var status = error.getStatusCode();
+        ApiResponse<Void> body = switch (status.value()) {
+            case 400 -> errorBody(WebErrorCode.VALIDATION_ERROR);
+            case 404 -> errorBody(WebErrorCode.NOT_FOUND);
+            case 405 -> errorBody(WebErrorCode.METHOD_NOT_ALLOWED);
+            default -> status instanceof HttpStatus standardStatus
+                ? ApiResponse.error(standardStatus.name(), standardStatus.getReasonPhrase())
+                : ApiResponse.error("HTTP_" + status.value(), "요청을 처리할 수 없습니다.");
+        };
+        return ResponseEntity.status(status).headers(error.getHeaders()).body(body);
+    }
 
-        if (!passwordEncoderPort.matches(authLoginRequestDto.getPassword(), authDomain.getPassword())) {
-            throw new InvalidCredentialsException();
-        }
+    private ResponseEntity<ApiResponse<Void>> build(WebErrorCode code) {
+        return ResponseEntity.status(code.getStatus()).body(errorBody(code));
+    }
 
-        String accessToken = tokenProviderPort.createAccessToken(authDomain);
-
-        return new AuthLoginResultDto(authDomain.getAuthUuid(), authDomain.getLoginId(), accessToken);
+    private ApiResponse<Void> errorBody(WebErrorCode code) {
+        return ApiResponse.error(code.name(), code.getMessage());
     }
 }
 ```
 
-</details>
+### 베이스 엔티티 · BaseEntity.java
 
-### 출력 포트
-
-<details>
-<summary>AuthRepositoryPort.java</summary>
+삭제 유스케이스의 저장 어댑터는 관리 중인 JPA 엔티티에 updateDeletedAt를 호출할 수 있다. 실제 삭제 허용 조건은 서비스가 판단하고, 조회에는 삭제 제외 조건을 적용한다.
 
 ```java
-package com.spharos.userservice.application.port.out;
+package com.louiekury.product.adapter.out.mysql.entity;
 
-import com.spharos.userservice.domain.model.AuthDomain;
-
-import java.util.Optional;
-
-public interface AuthRepositoryPort {
-
-    void save(AuthDomain authDomain);
-
-    boolean existsByLoginId(String loginId);
-
-    boolean existsByEmail(String email);
-
-    Optional<AuthDomain> findByLoginId(String loginId);
-}
-```
-
-</details>
-
-<details>
-<summary>PasswordEncoderPort.java</summary>
-
-```java
-package com.spharos.userservice.application.port.out;
-
-public interface PasswordEncoderPort {
-
-    String encode(String rawPassword);
-
-    boolean matches(String rawPassword, String encodedPassword);
-}
-```
-
-</details>
-
-<details>
-<summary>TokenProviderPort.java</summary>
-
-```java
-package com.spharos.userservice.application.port.out;
-
-import com.spharos.userservice.domain.model.AuthDomain;
-
-public interface TokenProviderPort {
-
-    String createAccessToken(AuthDomain authDomain);
-
-    AccessTokenClaims parseAccessToken(String accessToken);
-}
-```
-
-</details>
-
-<details>
-<summary>AccessTokenClaims.java</summary>
-
-```java
-package com.spharos.userservice.application.port.out;
-
+import jakarta.persistence.Column;
+import jakarta.persistence.EntityListeners;
+import jakarta.persistence.MappedSuperclass;
+import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Getter
-@RequiredArgsConstructor
-public class AccessTokenClaims {
+@MappedSuperclass
+@EntityListeners(AuditingEntityListener.class)
+public abstract class BaseEntity {
 
-    private final String authUuid;
-    private final String loginId;
-}
-```
+    @CreatedDate
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
 
-</details>
+    @LastModifiedDate
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
 
-### 영속성 어댑터와 레포지토리
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
 
-<details>
-<summary>AuthRepositoryAdapter.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.out.mysql;
-
-import com.spharos.userservice.adaptor.out.mysql.mapper.AuthEntityMapper;
-import com.spharos.userservice.adaptor.out.mysql.repository.AuthRepository;
-import com.spharos.userservice.application.port.out.AuthRepositoryPort;
-import com.spharos.userservice.domain.exception.DuplicateAuthIdentityException;
-import com.spharos.userservice.domain.model.AuthDomain;
-import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.stereotype.Component;
-
-@Component
-@RequiredArgsConstructor
-public class AuthRepositoryAdapter implements AuthRepositoryPort {
-
-    private final AuthRepository authRepository;
-    private final AuthEntityMapper authEntityMapper;
-
-    @Override
-    public void save(AuthDomain authDomain) {
-        try {
-            authRepository.saveAndFlush(authEntityMapper.toEntity(authDomain));
-        } catch (DataIntegrityViolationException exception) {
-            throw new DuplicateAuthIdentityException();
+    public void updateDeletedAt(LocalDateTime deletedAt) {
+        if (this.deletedAt == null) {
+            this.deletedAt = Objects.requireNonNull(deletedAt, "deletedAt");
         }
     }
-
-    @Override
-    public boolean existsByLoginId(String loginId) {
-        return authRepository.existsByLoginId(loginId);
-    }
-
-    @Override
-    public boolean existsByEmail(String email) {
-        return authRepository.existsByEmail(email);
-    }
-
-    @Override
-    public java.util.Optional<AuthDomain> findByLoginId(String loginId) {
-        return authRepository.findByLoginId(loginId)
-                .map(authEntityMapper::toDomain);
-    }
 }
 ```
 
-</details>
+### 감사 설정 · JpaAuditingConfig.java
 
-<details>
-<summary>AuthRepository.java</summary>
+서비스에서 감사 기능을 활성화한다. 시각의 저장·변환 기준은 실제 DB와 API 계약에 맞춰 설정한다.
 
 ```java
-package com.spharos.userservice.adaptor.out.mysql.repository;
+package com.louiekury.product.config;
 
-import com.spharos.userservice.adaptor.out.mysql.entity.AuthEntity;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 
-import java.util.Optional;
-
-public interface AuthRepository extends JpaRepository<AuthEntity, Long> {
-
-    boolean existsByLoginId(String loginId);
-    boolean existsByEmail(String email);
-    Optional<AuthEntity> findByLoginId(String loginId);
-    Optional<AuthEntity> findByAuthUuid(String authUuid);
-
+@Configuration
+@EnableJpaAuditing
+public class JpaAuditingConfig {
 }
 ```
-
-</details>
-
-<details>
-<summary>AuthEntityMapper.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.out.mysql.mapper;
-
-import com.spharos.userservice.adaptor.out.mysql.entity.AuthEntity;
-import com.spharos.userservice.domain.model.AuthDomain;
-import org.springframework.stereotype.Component;
-
-@Component
-public class AuthEntityMapper {
-
-    public AuthEntity toEntity(AuthDomain authDomain) {
-        return AuthEntity.builder()
-                .authUuid(authDomain.getAuthUuid())
-                .loginId(authDomain.getLoginId())
-                .password(authDomain.getPassword())
-                .email(authDomain.getEmail())
-                .name(authDomain.getName())
-                .build();
-    }
-
-    public AuthDomain toDomain(AuthEntity authEntity) {
-        return AuthDomain.fromPersistence(
-                authEntity.getAuthUuid(),
-                authEntity.getLoginId(),
-                authEntity.getPassword(),
-                authEntity.getEmail(),
-                authEntity.getName()
-        );
-    }
-}
-```
-
-</details>
-
-<details>
-<summary>AuthEntity.java</summary>
-
-```java
-package com.spharos.userservice.adaptor.out.mysql.entity;
-
-import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-
-@Getter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
-@Entity
-@Table(name = "auth")
-public class AuthEntity {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    @Column(nullable = false, unique = true)
-    private String authUuid;
-
-    @Column(nullable = false, unique = true)
-    private String loginId;
-
-    @Column(nullable = false)
-    private String password;
-
-    @Column(nullable = false, unique = true)
-    private String email;
-
-    @Column(nullable = false)
-    private String name;
-}
-```
-
-</details>
 
 ## 참고 자료
 
-- [Domain-Driven Hexagon](https://github.com/Sairyss/domain-driven-hexagon): 기능별 유스케이스, 도메인과 포트·어댑터 구조의 참고 구현. TypeScript/NestJS 예제를 Java/Spring에 맞춰 적용한다.
+- [Domain-Driven Hexagon](https://github.com/Sairyss/domain-driven-hexagon): 도메인과 포트·어댑터 경계를 설명하는 보조 자료.
+- [네이버 핵데이 Java 코딩 컨벤션](https://naver.github.io/hackday-conventions-java/): Java 서식과 도구 설정의 기본 기준.
+
 - [FinPlay 코드 컨벤션](https://github.com/finplay-team/finplay-backend/blob/dev/docs/conventions/code.md)의 주제별 문서 구성을 참고했다.
 - 포트와 어댑터의 역할과 내부·외부 경계는 [Alistair Cockburn의 헥사고날 아키텍처 원문](https://alistair.cockburn.us/hexagonal-architecture)을 참고했다.

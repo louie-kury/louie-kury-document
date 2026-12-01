@@ -1,8 +1,12 @@
 # 계정·인증 API
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `auth-service` (가입·로그인·인증 세션), `member-service` (회원 정보·프로필). [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 우선 개발 대상은 일반·카카오·네이버 가입과 로그인, 아이디·비밀번호 찾기다. 마이페이지·탈퇴는 PRD의 후속 계정 기능으로 함께 기록한다. 근거는 [PRD ACC-01·ACC-03](../prd.md#61-보호자-계정--acc)과 요구사항정의서 `(필수3)요구사항정의서` 6~11행·34~36행이다. 공통 응답·오류 형식은 [API 안내](README.md)를 따른다.
 
 이메일 인증과 일반 가입에는 현재 인증 서비스 구현을 함께 표시한다. 그 밖의 경로·필드·토큰 교환 흐름은 API 설계 초안이다. PRD에서 미정인 본인확인 세부 정책은 D11·D18에 따라 확정한 후 구현한다.
+
+인증 API 명세에서는 Gateway 경로에 `/auth-service`를 붙이고 컨트롤러 수신 경로는 `/api/auth/...`로 표기한다. 예를 들어 이메일 인증 요청은 `POST /auth-service/api/auth/email-verifications`이며 컨트롤러 계약은 `POST /api/auth/email-verifications`다. Gateway는 서비스명만 제거한다. KJH 구현의 가입 이메일 인증번호 발송 경로는 `POST /api/auth/signup/email/code`이며, 위 `email-verifications`는 공통 설계 경로다. 실행 환경의 요청·응답은 Gateway Swagger UI에서 확인한다.
 
 ## 데이터 모델
 
@@ -43,18 +47,18 @@
 
 일반 회원가입 이메일 인증에는 앞뒤 공백을 제거한 ASCII 이메일만 허용하고, 비교할 때는 이메일 전체의 대소문자를 구분하지 않는다. 예를 들어 `User@example.com`과 `user@example.com`은 같다. 점이나 `+` 뒤 문자열을 임의로 제거하지 않는다. 실제 메일 발송에는 앞뒤 공백을 제거한 입력 주소의 대소문자를 유지한다. 다른 이메일 관련 흐름에 적용할 때도 이 비교 기준과 저장소 제약의 일관성을 확인한다. 개인정보 저장 방식에 관한 기존 PRD와 #3 결정의 차이는 별도 확인 사항이다.
 
-### `POST /api/auth/email-verifications`
+### `POST /auth-service/api/auth/email-verifications`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/email-verifications` | SIGNUP 공개, EMAIL_CHANGE 본인 Bearer | EmailVerificationRequest | `202 VerificationChallenge` | 400 VALIDATION_ERROR, 409 EMAIL_ALREADY_EXISTS, 429 RATE_LIMITED, 503 VERIFICATION_DELIVERY_FAILED·VERIFICATION_UNAVAILABLE | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/email-verifications` | `POST /api/auth/email-verifications` | SIGNUP 공개, EMAIL_CHANGE 본인 Bearer | EmailVerificationRequest | `202 VerificationChallenge` | 400 VALIDATION_ERROR, 409 EMAIL_ALREADY_EXISTS, 429 RATE_LIMITED, 503 VERIFICATION_DELIVERY_FAILED·VERIFICATION_UNAVAILABLE | ACC-01, D11 |
 
 현재 인증 서비스는 `SIGNUP` 발송을 구현했다. `EMAIL_CHANGE`는 설계 초안이며 이번 구현 범위가 아니다. `202`는 Brevo의 발송 요청 수락을 뜻하며 실제 수신을 보장하지 않는다. 이전 구현에서 실제 발송·수신, 확인 및 발급된 증명을 이용한 가입을 확인했다. 최신 변경 후 실제 서버 연동은 재검증하지 않았다.
 
 요청 예시:
 
 ```http
-POST /api/auth/email-verifications HTTP/1.1
+POST /auth-service/api/auth/email-verifications HTTP/1.1
 Content-Type: application/json
 
 {
@@ -74,13 +78,13 @@ Content-Type: application/json
 }
 ```
 
-### `POST /api/auth/email-verifications/{verificationId}/confirm`
+### `POST /auth-service/api/auth/email-verifications/{verificationId}/confirm`
 
 인증 서비스에 `SIGNUP` 확인과 가입 증명 발급 및 가입 API의 일회성 증명 소비를 구현했다.
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/email-verifications/{verificationId}/confirm` | 공개, 발송한 SIGNUP 인증 요청 ID와 코드 | VerificationConfirmRequest | `200 EmailVerificationProof` | 400 VALIDATION_ERROR·INVALID_VERIFICATION_CODE, 404 NOT_FOUND, 409 VERIFICATION_EXPIRED, 429 RATE_LIMITED, 503 VERIFICATION_UNAVAILABLE | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/email-verifications/{verificationId}/confirm` | `POST /api/auth/email-verifications/{verificationId}/confirm` | 공개, 발송한 SIGNUP 인증 요청 ID와 코드 | VerificationConfirmRequest | `200 EmailVerificationProof` | 400 VALIDATION_ERROR·INVALID_VERIFICATION_CODE, 404 NOT_FOUND, 409 VERIFICATION_EXPIRED, 429 RATE_LIMITED, 503 VERIFICATION_UNAVAILABLE | ACC-01, D11 |
 
 `verificationId`는 발송 응답에서 받은 값을 사용하고 `code`는 메일에 기재된 숫자 6자리를 문자열로 전달한다. 앞의 0을 보존해야 한다. 성공 시 반환한 증명은 민감한 값이므로 로그나 공유 문서에 기록하지 않는다.
 
@@ -89,7 +93,7 @@ Content-Type: application/json
 요청 예시:
 
 ```http
-POST /api/auth/email-verifications/verify_01/confirm HTTP/1.1
+POST /auth-service/api/auth/email-verifications/verify_01/confirm HTTP/1.1
 Content-Type: application/json
 
 {
@@ -108,18 +112,18 @@ Content-Type: application/json
 }
 ```
 
-### `POST /api/auth/signup`
+### `POST /auth-service/api/auth/sign-up`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/signup` | 공개, SIGNUP 인증 증명 | SignupRequest | `201 SignupResult` | 400 VALIDATION_ERROR·INVALID_EMAIL_VERIFICATION, 409 EMAIL_ALREADY_EXISTS·LOGIN_ID_ALREADY_EXISTS·NICKNAME_ALREADY_EXISTS, 503 VERIFICATION_UNAVAILABLE·SIGNUP_PENDING | ACC-01, D11·D18 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/sign-up` | `POST /api/auth/sign-up` | 공개, SIGNUP 인증 증명 | SignupRequest | `201 SignupResult` | 400 VALIDATION_ERROR·INVALID_EMAIL_VERIFICATION, 409 EMAIL_ALREADY_EXISTS·LOGIN_ID_ALREADY_EXISTS·NICKNAME_ALREADY_EXISTS, 503 VERIFICATION_UNAVAILABLE·SIGNUP_PENDING | ACC-01, D11·D18 |
 
 현재 구현은 멱등 키를 사용하지 않는다. 비밀번호를 제외한 필수 문자열은 공백만 입력할 수 없고 길이는 Unicode 코드 포인트 기준이다. 이름·아이디·증명은 최대 100자, 전화번호는 숫자만 최대 30자, 주소는 최대 255자, 닉네임은 최대 30자다. 생년월일은 `1000-01-01`부터 `9999-12-31`까지이며, 비밀번호는 조합 제한 없이 8~128 코드 포인트다. 이메일은 ASCII 형식이며 최대 254자다. 입력을 검증한 뒤 증명을 소비한다.
 
 요청 예시:
 
 ```http
-POST /api/auth/signup HTTP/1.1
+POST /auth-service/api/auth/sign-up HTTP/1.1
 Content-Type: application/json
 
 {
@@ -149,10 +153,10 @@ Content-Type: application/json
 
 ### 아이디·닉네임 사용 가능 여부
 
-| Method·경로 | 요청 | 성공 응답 | 주요 오류 |
-| --- | --- | --- | --- |
-| `GET /api/auth/login-ids/availability` | `loginId` 쿼리, 최대 100 코드 포인트 | `200`, `data.available:boolean` | 400 VALIDATION_ERROR |
-| `GET /api/auth/nicknames/availability` | `nickname` 쿼리, 최대 30 코드 포인트 | `200`, `data.available:boolean` | 400 VALIDATION_ERROR |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 요청 | 성공 응답 | 주요 오류 |
+| --- | --- | --- | --- | --- |
+| `GET /auth-service/api/auth/login-ids/availability` | `GET /api/auth/login-ids/availability` | `loginId` 쿼리, 최대 100 코드 포인트 | `200`, `data.available:boolean` | 400 VALIDATION_ERROR |
+| `GET /auth-service/api/auth/nicknames/availability` | `GET /api/auth/nicknames/availability` | `nickname` 쿼리, 최대 30 코드 포인트 | `200`, `data.available:boolean` | 400 VALIDATION_ERROR |
 
 두 값은 필수이며 공백만 입력할 수 없다. 조회 결과는 값을 예약하지 않으므로 실제 가입 시에도 중복을 검사한다.
 
@@ -161,7 +165,7 @@ Content-Type: application/json
 1. 일반·소셜 가입 모두 사용자가 직접 입력한 이메일로 인증번호를 발송하고 확인한다. 소셜 제공자의 이메일 인증 상태를 근거로 이 절차를 생략하지 않는다.
 2. 인증 증명은 서버에서 이메일·목적·발급 절차·유효기간을 확인한다. 다른 이메일, EMAIL_CHANGE 증명 또는 만료된 증명으로 가입할 수 없다. EMAIL_CHANGE 인증 절차와 증명은 발급 요청자의 memberId에도 연결하고 이메일 변경 시 같은 본인인지 확인한다.
 3. 한 이메일당 계정 하나를 허용하고 로그인 ID 중복도 거부한다. 동일 이메일의 일반·소셜 계정을 자동 병합하지 않는다.
-4. 가입 성공 시 `Location: /api/members/me`를 반환한다. 가입 이후 로그인은 별도 로그인 API로 수행한다.
+4. 가입 성공 시 `Location: /member-service/api/members/me`를 반환한다. 가입 이후 로그인은 별도 로그인 API로 수행한다.
 5. 현재 일반 가입 구현은 계정·로그인 정보·`user_profile`을 MySQL 트랜잭션에 저장한다. PRD의 일반 프로필 MongoDB 요구와 차이가 있으며 최종 저장소는 후속 검토한다.
 6. 현재 일반 가입은 이메일·목적·유효기간을 확인한 증명을 Redis에서 원자적으로 한 번 소비한다. 이후 중복이나 DB 저장 실패가 발생해도 증명은 복원되지 않으므로 다시 인증해야 한다. 동일 요청의 성공 결과 복구나 멱등 키는 지원하지 않는다. 소셜 가입은 설계 초안이다.
 
@@ -179,16 +183,16 @@ Content-Type: application/json
 
 `provider`의 경로 값은 `kakao`, `naver`만 허용한다. 제공자의 인가 응답은 서버가 직접 검증하고 계정 식별값을 얻는다.
 
-### `POST /api/auth/login`
+### `POST /auth-service/api/auth/login`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/login` | 공개 | LoginRequest | `200 SessionResult`, refresh cookie 설정 | 400 VALIDATION_ERROR, 401 INVALID_CREDENTIALS, 403 ACCOUNT_UNAVAILABLE | ACC-01 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/login` | `POST /api/auth/login` | 공개 | LoginRequest | `200 SessionResult`, refresh cookie 설정 | 400 VALIDATION_ERROR, 401 INVALID_CREDENTIALS, 403 ACCOUNT_UNAVAILABLE | ACC-01 |
 
 요청 예시:
 
 ```http
-POST /api/auth/login HTTP/1.1
+POST /auth-service/api/auth/login HTTP/1.1
 Content-Type: application/json
 
 {
@@ -210,44 +214,44 @@ Content-Type: application/json
 }
 ```
 
-### `GET /api/auth/oauth/{provider}/authorize`
+### `GET /auth-service/api/auth/oauth/{provider}/authorize`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/auth/oauth/{provider}/authorize` | 공개 | 브라우저 이동, 임의 redirect URL 입력 없음 | `302 Location` 제공자 인가 화면, 본문 없음 | 400 UNSUPPORTED_PROVIDER, 503 OAUTH_UNAVAILABLE | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /auth-service/api/auth/oauth/{provider}/authorize` | `GET /api/auth/oauth/{provider}/authorize` | 공개 | 브라우저 이동, 임의 redirect URL 입력 없음 | `302 Location` 제공자 인가 화면, 본문 없음 | 400 UNSUPPORTED_PROVIDER, 503 OAUTH_UNAVAILABLE | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-GET /api/auth/oauth/kakao/authorize HTTP/1.1
+GET /auth-service/api/auth/oauth/kakao/authorize HTTP/1.1
 ```
 
 응답: `302`와 `Location` 헤더. 이동 URL은 제공자 또는 허용된 프런트 설정에 따른다. 본문은 없다.
 
-### `GET /api/auth/oauth/{provider}/callback`
+### `GET /auth-service/api/auth/oauth/{provider}/callback`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/auth/oauth/{provider}/callback` | 서버가 시작한 OAuth 절차 | 제공자 `code`, `state`, 실패 시 제공자 오류 | `302 Location` 허용된 프런트 완료 화면, 본문 없음 | 제공자 거절·state 불일치·검증 실패는 프런트 실패 화면으로 이동 | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /auth-service/api/auth/oauth/{provider}/callback` | `GET /api/auth/oauth/{provider}/callback` | 서버가 시작한 OAuth 절차 | 제공자 `code`, `state`, 실패 시 제공자 오류 | `302 Location` 허용된 프런트 완료 화면, 본문 없음 | 제공자 거절·state 불일치·검증 실패는 프런트 실패 화면으로 이동 | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-GET /api/auth/oauth/kakao/callback?code=<제공자_인가_코드>&state=<요청_state> HTTP/1.1
+GET /auth-service/api/auth/oauth/kakao/callback?code=<제공자_인가_코드>&state=<요청_state> HTTP/1.1
 ```
 
 응답: `302`와 `Location` 헤더. 이동 URL은 제공자 또는 허용된 프런트 설정에 따른다. 본문은 없다.
 
-### `POST /api/auth/oauth/exchanges`
+### `POST /auth-service/api/auth/oauth/exchanges`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/oauth/exchanges` | 일회성 교환 증명 | `{exchangeTicket:string}` | `200 OAuthLoginResult` 또는 `OAuthSignupRequiredResult`; LOGIN이면 refresh cookie 설정 | 400 INVALID_OAUTH_TICKET, 403 ACCOUNT_UNAVAILABLE, 409 OAUTH_TICKET_USED | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/oauth/exchanges` | `POST /api/auth/oauth/exchanges` | 일회성 교환 증명 | `{exchangeTicket:string}` | `200 OAuthLoginResult` 또는 `OAuthSignupRequiredResult`; LOGIN이면 refresh cookie 설정 | 400 INVALID_OAUTH_TICKET, 403 ACCOUNT_UNAVAILABLE, 409 OAUTH_TICKET_USED | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-POST /api/auth/oauth/exchanges HTTP/1.1
+POST /auth-service/api/auth/oauth/exchanges HTTP/1.1
 Content-Type: application/json
 
 {
@@ -270,16 +274,16 @@ Content-Type: application/json
 
 `LOGIN` 응답도 가능하다. `result`와 `session`은 위 데이터 모델을 따른다.
 
-### `POST /api/auth/oauth/signup`
+### `POST /auth-service/api/auth/oauth/signup`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/oauth/signup` | signupTicket·SIGNUP 이메일 증명 | OAuthSignupRequest, `Idempotency-Key` | `201 SignupResult` | 400 INVALID_OAUTH_TICKET, 400 INVALID_EMAIL_VERIFICATION, 409 EMAIL_ALREADY_REGISTERED, 409 ACCOUNT_CONFLICT, 409 IDEMPOTENCY_CONFLICT, 503 SIGNUP_PENDING | ACC-01, D11·D18 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/oauth/signup` | `POST /api/auth/oauth/signup` | signupTicket·SIGNUP 이메일 증명 | OAuthSignupRequest, `Idempotency-Key` | `201 SignupResult` | 400 INVALID_OAUTH_TICKET, 400 INVALID_EMAIL_VERIFICATION, 409 EMAIL_ALREADY_REGISTERED, 409 ACCOUNT_CONFLICT, 409 IDEMPOTENCY_CONFLICT, 503 SIGNUP_PENDING | ACC-01, D11·D18 |
 
 요청 예시:
 
 ```http
-POST /api/auth/oauth/signup HTTP/1.1
+POST /auth-service/api/auth/oauth/signup HTTP/1.1
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
 
@@ -302,16 +306,16 @@ Content-Type: application/json
 }
 ```
 
-### `POST /api/auth/refresh`
+### `POST /auth-service/api/auth/refresh`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/refresh` | refresh cookie | 본문 없음, 쿠키 요청 보호 정보 | `200 SessionResult`, refresh cookie 교체 | 401 INVALID_REFRESH_TOKEN, 403 ACCOUNT_UNAVAILABLE | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/refresh` | `POST /api/auth/refresh` | refresh cookie | 본문 없음, 쿠키 요청 보호 정보 | `200 SessionResult`, refresh cookie 교체 | 401 INVALID_REFRESH_TOKEN, 403 ACCOUNT_UNAVAILABLE | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-POST /api/auth/refresh HTTP/1.1
+POST /auth-service/api/auth/refresh HTTP/1.1
 ```
 
 요청에 refresh 쿠키와 확정된 쿠키 보호 정보를 함께 전달한다.
@@ -329,16 +333,16 @@ POST /api/auth/refresh HTTP/1.1
 }
 ```
 
-### `POST /api/auth/logout`
+### `POST /auth-service/api/auth/logout`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/logout` | 현재 세션·refresh cookie | 본문 없음, 쿠키 요청 보호 정보 | `204`, cookie 만료 | 403 REQUEST_ORIGIN_REJECTED | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data 또는 헤더 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/logout` | `POST /api/auth/logout` | 현재 세션·refresh cookie | 본문 없음, 쿠키 요청 보호 정보 | `204`, cookie 만료 | 403 REQUEST_ORIGIN_REJECTED | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-POST /api/auth/logout HTTP/1.1
+POST /auth-service/api/auth/logout HTTP/1.1
 ```
 
 요청에 refresh 쿠키와 확정된 쿠키 보호 정보를 함께 전달한다.
@@ -365,16 +369,16 @@ POST /api/auth/logout HTTP/1.1
 
 아이디 찾기는 입력한 가입 이메일로 인증번호를 보내고 확인된 경우에만 아이디를 반환한다. 비밀번호 복구의 본인확인 수단은 D11 미정이다. 아래 비밀번호 복구는 가입 이메일 인증번호를 사용하는 설계 제안이며, 이름·아이디 일치만으로 변경 권한을 부여하지 않는다.
 
-### `POST /api/auth/login-id/recovery-requests`
+### `POST /auth-service/api/auth/login-id/recovery-requests`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/login-id/recovery-requests` | 공개 | RecoveryRequest | `202 VerificationChallenge` | 400 VALIDATION_ERROR, 429 RATE_LIMITED, 503 VERIFICATION_DELIVERY_FAILED | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/login-id/recovery-requests` | `POST /api/auth/login-id/recovery-requests` | 공개 | RecoveryRequest | `202 VerificationChallenge` | 400 VALIDATION_ERROR, 429 RATE_LIMITED, 503 VERIFICATION_DELIVERY_FAILED | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-POST /api/auth/login-id/recovery-requests HTTP/1.1
+POST /auth-service/api/auth/login-id/recovery-requests HTTP/1.1
 Content-Type: application/json
 
 {
@@ -393,16 +397,16 @@ Content-Type: application/json
 }
 ```
 
-### `POST /api/auth/login-id/recoveries`
+### `POST /auth-service/api/auth/login-id/recoveries`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/login-id/recoveries` | 아이디 찾기용 인증 절차 | LoginIdRecoveryRequest | `200 LoginIdResult` | 400 INVALID_VERIFICATION_CODE, 404 NOT_FOUND, 409 VERIFICATION_EXPIRED, 429 RATE_LIMITED | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/login-id/recoveries` | `POST /api/auth/login-id/recoveries` | 아이디 찾기용 인증 절차 | LoginIdRecoveryRequest | `200 LoginIdResult` | 400 INVALID_VERIFICATION_CODE, 404 NOT_FOUND, 409 VERIFICATION_EXPIRED, 429 RATE_LIMITED | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-POST /api/auth/login-id/recoveries HTTP/1.1
+POST /auth-service/api/auth/login-id/recoveries HTTP/1.1
 Content-Type: application/json
 
 {
@@ -421,16 +425,16 @@ Content-Type: application/json
 }
 ```
 
-### `POST /api/auth/password/reset-requests`
+### `POST /auth-service/api/auth/password/reset-requests`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/password/reset-requests` | 공개 | PasswordResetRequest | `202 VerificationChallenge` | 400 VALIDATION_ERROR, 429 RATE_LIMITED, 503 VERIFICATION_DELIVERY_FAILED | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/password/reset-requests` | `POST /api/auth/password/reset-requests` | 공개 | PasswordResetRequest | `202 VerificationChallenge` | 400 VALIDATION_ERROR, 429 RATE_LIMITED, 503 VERIFICATION_DELIVERY_FAILED | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-POST /api/auth/password/reset-requests HTTP/1.1
+POST /auth-service/api/auth/password/reset-requests HTTP/1.1
 Content-Type: application/json
 
 {
@@ -450,16 +454,16 @@ Content-Type: application/json
 }
 ```
 
-### `POST /api/auth/password/reset-verifications`
+### `POST /auth-service/api/auth/password/reset-verifications`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/password/reset-verifications` | 비밀번호 복구용 인증 절차 | PasswordResetVerificationRequest | `200 PasswordResetProof` | 400 INVALID_VERIFICATION_CODE, 404 NOT_FOUND, 409 VERIFICATION_EXPIRED, 429 RATE_LIMITED | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/password/reset-verifications` | `POST /api/auth/password/reset-verifications` | 비밀번호 복구용 인증 절차 | PasswordResetVerificationRequest | `200 PasswordResetProof` | 400 INVALID_VERIFICATION_CODE, 404 NOT_FOUND, 409 VERIFICATION_EXPIRED, 429 RATE_LIMITED | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-POST /api/auth/password/reset-verifications HTTP/1.1
+POST /auth-service/api/auth/password/reset-verifications HTTP/1.1
 Content-Type: application/json
 
 {
@@ -479,16 +483,16 @@ Content-Type: application/json
 }
 ```
 
-### `POST /api/auth/password/resets`
+### `POST /auth-service/api/auth/password/resets`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/auth/password/resets` | 비밀번호 복구 증명 | PasswordResetCompleteRequest | `204`, 본문 없음 | 400 INVALID_PASSWORD_RESET, 400 VALIDATION_ERROR, 409 PASSWORD_UNAVAILABLE | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth-service/api/auth/password/resets` | `POST /api/auth/password/resets` | 비밀번호 복구 증명 | PasswordResetCompleteRequest | `204`, 본문 없음 | 400 INVALID_PASSWORD_RESET, 400 VALIDATION_ERROR, 409 PASSWORD_UNAVAILABLE | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-POST /api/auth/password/resets HTTP/1.1
+POST /auth-service/api/auth/password/resets HTTP/1.1
 Content-Type: application/json
 
 {
@@ -509,16 +513,16 @@ Content-Type: application/json
 
 ## 내 회원정보와 탈퇴
 
-### `GET /api/members/me`
+### `GET /member-service/api/members/me`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/members/me` | 본인 Bearer | 없음 | `200 MemberProfile` | 401 UNAUTHORIZED, 403 ACCOUNT_UNAVAILABLE | ACC-01 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /member-service/api/members/me` | `GET /api/members/me` | 본인 Bearer | 없음 | `200 MemberProfile` | 401 UNAUTHORIZED, 403 ACCOUNT_UNAVAILABLE | ACC-01 |
 
 요청 예시:
 
 ```http
-GET /api/members/me HTTP/1.1
+GET /member-service/api/members/me HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -537,16 +541,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `PATCH /api/members/me`
+### `PATCH /member-service/api/members/me`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `PATCH /api/members/me` | 본인 Bearer | MemberPatchRequest | `200 MemberProfile` | 400 VALIDATION_ERROR, 400 INVALID_EMAIL_VERIFICATION, 409 EMAIL_ALREADY_REGISTERED, 409 PROFILE_UPDATE_CONFLICT, 400 INVALID_MEDIA_REFERENCE | ACC-01, MED-01, D11·D18·D19 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `PATCH /member-service/api/members/me` | `PATCH /api/members/me` | 본인 Bearer | MemberPatchRequest | `200 MemberProfile` | 400 VALIDATION_ERROR, 400 INVALID_EMAIL_VERIFICATION, 409 EMAIL_ALREADY_REGISTERED, 409 PROFILE_UPDATE_CONFLICT, 400 INVALID_MEDIA_REFERENCE | ACC-01, MED-01, D11·D18·D19 |
 
 요청 예시:
 
 ```http
-PATCH /api/members/me HTTP/1.1
+PATCH /member-service/api/members/me HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -570,16 +574,16 @@ Content-Type: application/json
 }
 ```
 
-### `PUT /api/members/me/password`
+### `PUT /member-service/api/members/me/password`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `PUT /api/members/me/password` | 본인 Bearer | PasswordChangeRequest | `204`, 본문 없음 | 400 VALIDATION_ERROR, 401 INVALID_CREDENTIALS, 409 PASSWORD_UNAVAILABLE | ACC-01, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `PUT /member-service/api/members/me/password` | `PUT /api/members/me/password` | 본인 Bearer | PasswordChangeRequest | `204`, 본문 없음 | 400 VALIDATION_ERROR, 401 INVALID_CREDENTIALS, 409 PASSWORD_UNAVAILABLE | ACC-01, D11 |
 
 요청 예시:
 
 ```http
-PUT /api/members/me/password HTTP/1.1
+PUT /member-service/api/members/me/password HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -591,16 +595,16 @@ Content-Type: application/json
 
 응답: `204`, 본문 없음.
 
-### `DELETE /api/members/me`
+### `DELETE /member-service/api/members/me`
 
-| Method·경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `DELETE /api/members/me` | 본인 Bearer·D11의 재확인 절차 | 본문 없음; 재확인 증명의 전달 방식은 D11 | `204`, 본문 없음 | 401 UNAUTHORIZED, 409 ACTIVE_CONSULTATION_CONFLICT | ACC-03, D11 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 응답의 data | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `DELETE /member-service/api/members/me` | `DELETE /api/members/me` | 본인 Bearer·D11의 재확인 절차 | 본문 없음; 재확인 증명의 전달 방식은 D11 | `204`, 본문 없음 | 401 UNAUTHORIZED, 409 ACTIVE_CONSULTATION_CONFLICT | ACC-03, D11 |
 
 요청 예시:
 
 ```http
-DELETE /api/members/me HTTP/1.1
+DELETE /member-service/api/members/me HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 

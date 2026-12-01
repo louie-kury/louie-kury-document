@@ -13,13 +13,13 @@
 | [예방접종](vaccination.md) | 우선 | 6 |
 | [팔로우·팔로잉](follow.md) | 우선 | 6 |
 | [알림](notifications.md) | 우선 | 5 |
-| [공통 미디어](media.md) | 우선 | 5 |
+| [공통 미디어](media.md) | 우선 | 4 |
 | [커뮤니티·신고](community.md) | 우선 | 20 |
 | [건강 기록·병원진료](health.md) | 후순위 | 11 |
 | [실시간 상담 매칭](matching.md) | 후순위 | 9 |
 | [지도·병원 조회](hospital.md) | 후순위 | 2 |
 
-총 **91개 메서드·경로 조합**이다. 하나의 경로에 여러 HTTP 메서드가 있으면 각각 센다. 실시간 채널 제안도 포함한다.
+총 **90개 메서드·경로 조합**이다. 하나의 경로에 여러 HTTP 메서드가 있으면 각각 센다. 실시간 채널 제안도 포함한다.
 
 ## 저장소 경계
 
@@ -36,6 +36,40 @@ API는 저장소의 물리 컬럼·MongoDB 문서 전체를 외부에 노출하�
 <a id="공통-계약-초안"></a>
 
 ## 공통 계약
+
+### Gateway 요청 경로
+
+업무 API는 `{GATEWAY_BASE_URL}/{서비스명}/api/...`로 호출한다. 로컬 기본 주소는 `http://localhost:8080`이다. 예를 들어 게시판 목록은 `GET http://localhost:8080/board-service/api/boards`로 요청한다. 각 명세의 HTTP 요청 예시와 클라이언트가 사용하는 `Location`·파일 URL은 Gateway 기준이다.
+
+엔드포인트 표의 **Gateway 요청 경로**는 클라이언트가 호출하는 주소이고, **컨트롤러 수신 경로**는 Gateway가 서비스로 전달하는 주소다. HTTP 메서드와 쿼리 매개변수는 그대로 전달한다. 미구현 기능의 수신 경로는 설계값이다. 인증 API도 같은 규칙을 적용하며 컨트롤러 수신 경로는 `/api/auth/...`다.
+
+| Gateway 요청 경로 | 컨트롤러 수신 경로 |
+| --- | --- |
+| `GET /board-service/api/boards` | `GET /api/boards` |
+| `POST /matching-service/api/consultations` | `POST /api/consultations` |
+| `POST /auth-service/api/auth/login` | `POST /api/auth/login` |
+
+### 서비스 ID와 Gateway 매칭
+
+업무 서비스의 ID는 영문 소문자와 하이픈으로 `<도메인>-service` 형식으로 작성한다. 같은 ID를 Spring의 `spring.application.name`(Eureka 등록명), Gateway의 `routes[].id`, 외부 URL의 첫 경로 조각, `lb://` 뒤의 조회 대상에 사용한다. 배포 환경에서 `SPRING_APPLICATION_NAME`으로 지정할 때도 같은 값을 사용한다.
+
+| 담당 API | 서비스 ID (Eureka 등록명 · Gateway 라우트 ID) | Gateway 요청 매칭 (`Path`) | Eureka 조회 대상 (`uri`) |
+| --- | --- | --- | --- |
+| 가입·로그인·인증 세션 | `auth-service` | `/auth-service/api/auth/**` | `lb://auth-service` |
+| 회원 정보·프로필 | `member-service` | `/member-service/api/**` | `lb://member-service` |
+| 게시판·게시글·댓글·좋아요·팔로우 | `board-service` | `/board-service/api/**` | `lb://board-service` |
+| 신고·신고 사유 | `moderation-service` | `/moderation-service/api/**` | `lb://moderation-service` |
+| 반려동물·예방접종·건강·진료 이력 | `pet-service` | `/pet-service/api/**` | `lb://pet-service` |
+| 미디어 업로드·조회 | `media-service` | `/media-service/api/**` | `lb://media-service` |
+| 알림·알림 구독 | `notification-service` | `/notification-service/api/**` | `lb://notification-service` |
+| 실시간 상담 매칭 | `matching-service` | `/matching-service/api/**` | `lb://matching-service` |
+| 병원 조회 | `clinic-service` | `/clinic-service/api/**` | `lb://clinic-service` |
+
+예를 들어 `GET /board-service/api/boards`는 `Path=/board-service/api/**`에 매칭된다. Gateway는 `lb://board-service`로 Eureka에서 인스턴스를 찾고 해당 컨트롤러에 `GET /api/boards`를 전달한다. 라우트 ID는 설정과 로그에서 이 규칙을 식별하는 이름이다.
+
+표는 Gateway 설정과 서비스 등록 기준을 나타낸다. t3large Compose는 `auth-service`와 `board-service`를 환경변수로 지정한다. KJH 인증 서비스를 단독 실행할 때도 Gateway와 연동하려면 `SPRING_APPLICATION_NAME=auth-service`를 사용한다. 나머지 업무 서비스는 Eureka에 등록할 때 표의 ID를 사용한다.
+
+명세에 있는 기능을 실제로 호출하려면 해당 서비스 인스턴스와 컨트롤러가 있어야 한다. Gateway가 현재 비회원에게 허용하는 업무 요청은 회원가입·로그인 POST, 게시판 목록과 게시글 목록·상세 GET이다. 나머지 기능의 공개 정책은 해당 기능을 연결할 때 반영한다.
 
 ### 인증과 접근
 
