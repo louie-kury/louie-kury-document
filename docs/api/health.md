@@ -1,5 +1,7 @@
 # 건강 기록·병원진료 API
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `pet-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 **후순위 설계 초안**이다. [PRD](../prd.md)의 `HLT-01`~`HLT-04`, `PET-03`과 요구사항정의서의 `(필수3)요구사항정의서` 29~33행·37~41행을 따른다. 건강 기록·진료 이력은 MongoDB에 저장한다. 요청 경로·모델 이름은 이번 API 설계안이며 필수값·단위·범위는 `D12` 확정 후 검증 규칙에 반영한다.
 
 [공통 계약](README.md)을 적용한다. 아래 JSON은 성공 응답의 `data`다. `Page<T>`는 공통 목록 모델이며 모든 ID는 문자열이다.
@@ -37,16 +39,16 @@
 
 모든 API는 Bearer 인증이 필요하다. `{petId}`는 로그인 사용자의 현재 관리 대상 반려동물이어야 한다.
 
-### `GET /api/pets/{petId}/health-records`
+### `GET /pet-service/api/pets/{petId}/health-records`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 건강 기록 목록 | `GET /api/pets/{petId}/health-records` | Query `date?:date`, `type?:string`, `page`, `size` | `Page<HealthRecordItem>`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND | HLT-02 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 건강 기록 목록 | `GET /pet-service/api/pets/{petId}/health-records` | `GET /api/pets/{petId}/health-records` | Query `date?:date`, `type?:string`, `page`, `size` | `Page<HealthRecordItem>`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND | HLT-02 |
 
 요청 예시:
 
 ```http
-GET /api/pets/pet_01/health-records?page=0&size=20 HTTP/1.1
+GET /pet-service/api/pets/pet_01/health-records?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -65,16 +67,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/pets/{petId}/health-records/calendar`
+### `GET /pet-service/api/pets/{petId}/health-records/calendar`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 달력 표시 | `GET /api/pets/{petId}/health-records/calendar` | Query `month:YYYY-MM` | `{"month":"2026-11","days":[{"date":"2026-11-19","recordCount":2}]}`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND | HLT-02 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 달력 표시 | `GET /pet-service/api/pets/{petId}/health-records/calendar` | `GET /api/pets/{petId}/health-records/calendar` | Query `month:YYYY-MM` | `{"month":"2026-11","days":[{"date":"2026-11-19","recordCount":2}]}`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND | HLT-02 |
 
 요청 예시:
 
 ```http
-GET /api/pets/pet_01/health-records/calendar?month=2026-11 HTTP/1.1
+GET /pet-service/api/pets/pet_01/health-records/calendar?month=2026-11 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -94,16 +96,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/pets/{petId}/health-records/{recordId}`
+### `GET /pet-service/api/pets/{petId}/health-records/{recordId}`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 건강 기록 상세 | `GET /api/pets/{petId}/health-records/{recordId}` | 없음 | `HealthRecordDetail`, 200 | 404 NOT_FOUND | HLT-01 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 건강 기록 상세 | `GET /pet-service/api/pets/{petId}/health-records/{recordId}` | `GET /api/pets/{petId}/health-records/{recordId}` | 없음 | `HealthRecordDetail`, 200 | 404 NOT_FOUND | HLT-01 |
 
 요청 예시:
 
 ```http
-GET /api/pets/pet_01/health-records/record_01 HTTP/1.1
+GET /pet-service/api/pets/pet_01/health-records/record_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -127,16 +129,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /api/pets/{petId}/health-records`
+### `POST /pet-service/api/pets/{petId}/health-records`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 건강 기록 추가 | `POST /api/pets/{petId}/health-records` | Body `HealthRecordInput` | `HealthRecordDetail`, 201 | 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 MEDIA_NOT_READY | HLT-01·HLT-04 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 건강 기록 추가 | `POST /pet-service/api/pets/{petId}/health-records` | `POST /api/pets/{petId}/health-records` | Body `HealthRecordInput` | `HealthRecordDetail`, 201 | 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 MEDIA_NOT_READY | HLT-01·HLT-04 |
 
 요청 예시:
 
 ```http
-POST /api/pets/pet_01/health-records HTTP/1.1
+POST /pet-service/api/pets/pet_01/health-records HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -171,16 +173,16 @@ Content-Type: application/json
 }
 ```
 
-### `PATCH /api/pets/{petId}/health-records/{recordId}`
+### `PATCH /pet-service/api/pets/{petId}/health-records/{recordId}`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 건강 기록 수정 | `PATCH /api/pets/{petId}/health-records/{recordId}` | Body 변경할 HealthRecordInput 필드 | `HealthRecordDetail`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 MEDIA_NOT_READY | HLT-01·HLT-04 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 건강 기록 수정 | `PATCH /pet-service/api/pets/{petId}/health-records/{recordId}` | `PATCH /api/pets/{petId}/health-records/{recordId}` | Body 변경할 HealthRecordInput 필드 | `HealthRecordDetail`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 MEDIA_NOT_READY | HLT-01·HLT-04 |
 
 요청 예시:
 
 ```http
-PATCH /api/pets/pet_01/health-records/record_01 HTTP/1.1
+PATCH /pet-service/api/pets/pet_01/health-records/record_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -211,31 +213,31 @@ Content-Type: application/json
 }
 ```
 
-### `DELETE /api/pets/{petId}/health-records/{recordId}`
+### `DELETE /pet-service/api/pets/{petId}/health-records/{recordId}`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 건강 기록 삭제 | `DELETE /api/pets/{petId}/health-records/{recordId}` | 없음 | 본문 없음, 204 | 404 NOT_FOUND | HLT-01 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 건강 기록 삭제 | `DELETE /pet-service/api/pets/{petId}/health-records/{recordId}` | `DELETE /api/pets/{petId}/health-records/{recordId}` | 없음 | 본문 없음, 204 | 404 NOT_FOUND | HLT-01 |
 
 요청 예시:
 
 ```http
-DELETE /api/pets/pet_01/health-records/record_01 HTTP/1.1
+DELETE /pet-service/api/pets/pet_01/health-records/record_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `204`, 본문 없음.
 
-### `GET /api/pets/{petId}/visits`
+### `GET /pet-service/api/pets/{petId}/visits`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 병원진료 목록 | `GET /api/pets/{petId}/visits` | Query `page`, `size` | `Page<VisitItem>`, 200 | 404 NOT_FOUND | PET-03 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 병원진료 목록 | `GET /pet-service/api/pets/{petId}/visits` | `GET /api/pets/{petId}/visits` | Query `page`, `size` | `Page<VisitItem>`, 200 | 404 NOT_FOUND | PET-03 |
 
 요청 예시:
 
 ```http
-GET /api/pets/pet_01/visits?page=0&size=20 HTTP/1.1
+GET /pet-service/api/pets/pet_01/visits?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -254,16 +256,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/pets/{petId}/visits/{visitId}`
+### `GET /pet-service/api/pets/{petId}/visits/{visitId}`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 병원진료 상세 | `GET /api/pets/{petId}/visits/{visitId}` | 없음 | `VisitDetail`, 200 | 404 NOT_FOUND | PET-03 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 병원진료 상세 | `GET /pet-service/api/pets/{petId}/visits/{visitId}` | `GET /api/pets/{petId}/visits/{visitId}` | 없음 | `VisitDetail`, 200 | 404 NOT_FOUND | PET-03 |
 
 요청 예시:
 
 ```http
-GET /api/pets/pet_01/visits/visit_01 HTTP/1.1
+GET /pet-service/api/pets/pet_01/visits/visit_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -290,16 +292,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /api/pets/{petId}/visits`
+### `POST /pet-service/api/pets/{petId}/visits`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 병원진료 기록 추가 | `POST /api/pets/{petId}/visits` | Body `VisitInput` | `VisitDetail`, 201 | 400 VALIDATION_ERROR, 404 NOT_FOUND | PET-03 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 병원진료 기록 추가 | `POST /pet-service/api/pets/{petId}/visits` | `POST /api/pets/{petId}/visits` | Body `VisitInput` | `VisitDetail`, 201 | 400 VALIDATION_ERROR, 404 NOT_FOUND | PET-03 |
 
 요청 예시:
 
 ```http
-POST /api/pets/pet_01/visits HTTP/1.1
+POST /pet-service/api/pets/pet_01/visits HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -341,16 +343,16 @@ Content-Type: application/json
 }
 ```
 
-### `PATCH /api/pets/{petId}/visits/{visitId}`
+### `PATCH /pet-service/api/pets/{petId}/visits/{visitId}`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 병원진료 수정 | `PATCH /api/pets/{petId}/visits/{visitId}` | Body 변경할 VisitInput 필드 | `VisitDetail`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND | PET-03 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 병원진료 수정 | `PATCH /pet-service/api/pets/{petId}/visits/{visitId}` | `PATCH /api/pets/{petId}/visits/{visitId}` | Body 변경할 VisitInput 필드 | `VisitDetail`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND | PET-03 |
 
 요청 예시:
 
 ```http
-PATCH /api/pets/pet_01/visits/visit_01 HTTP/1.1
+PATCH /pet-service/api/pets/pet_01/visits/visit_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -382,16 +384,16 @@ Content-Type: application/json
 }
 ```
 
-### `DELETE /api/pets/{petId}/visits/{visitId}`
+### `DELETE /pet-service/api/pets/{petId}/visits/{visitId}`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 병원진료 삭제 | `DELETE /api/pets/{petId}/visits/{visitId}` | 없음 | 본문 없음, 204 | 404 NOT_FOUND | PET-03 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 병원진료 삭제 | `DELETE /pet-service/api/pets/{petId}/visits/{visitId}` | `DELETE /api/pets/{petId}/visits/{visitId}` | 없음 | 본문 없음, 204 | 404 NOT_FOUND | PET-03 |
 
 요청 예시:
 
 ```http
-DELETE /api/pets/pet_01/visits/visit_01 HTTP/1.1
+DELETE /pet-service/api/pets/pet_01/visits/visit_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 

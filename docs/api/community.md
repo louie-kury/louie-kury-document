@@ -1,5 +1,7 @@
 # 커뮤니티·신고
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `board-service` (게시판·게시글·댓글·좋아요·팔로우), `moderation-service` (신고·신고 사유), `member-service` (회원 정보·프로필). [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 **우선 개발.** PRD `COM-01·COM-02`, `NTF-01`, `MED-01`, `D08`, 요구사항정의서 C90:H103 기준. 게시글·댓글·반응·신고는 MySQL, 작성자 프로필은 MongoDB에서 조회한다.
 
 [공통 계약](README.md#공통-계약)을 함께 적용한다. 아래 경로·필드·오류 코드는 API 설계 초안이며 미정 정책은 마지막 절에서 추적한다.
@@ -12,7 +14,7 @@
 | Board | `boardId:string`, `name:string` |
 | Category | `categoryId:string`, `name:string` |
 | PostWrite | `boardId:string`, `categoryId:string`, `title:string`, `content:string`, `mediaIds:string[]` |
-| PostSummary | `postId:string`, `boardId:string`, `category:Category`, `title:string`, `author:Author`, `likeCount:integer`, `viewCount:integer`, `commentCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
+| PostSummary | `postId:string`, `boardId:string`, `category:Category`, `title:string`, `author:Author`, `likeCount:integer`, `commentCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
 | PostDetail | PostSummary + `content:string`, `media:MediaRef[]` |
 | Comment | `commentId:string`, `postId:string`, `parentCommentId:string 또는 null`, `depth:integer`, `author:Author 또는 null`, `content:string 또는 null`, `deleted:boolean`, `likeCount:integer`, `replyCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
 | Reaction | `liked:boolean`, `likeCount:integer` |
@@ -29,16 +31,16 @@ SQL의 신고 본문 `content`는 `VARCHAR(2000) NOT NULL`이다. 본문 필수�
 
 ## 엔드포인트
 
-### `GET /api/boards`
+### `GET /board-service/api/boards`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/boards` | 공개 | 없음 | `Board[]` / 200 | 공통 오류 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/boards` | `GET /api/boards` | 공개 | 없음 | `Board[]` / 200 | 공통 오류 |
 
 요청 예시:
 
 ```http
-GET /api/boards HTTP/1.1
+GET /board-service/api/boards HTTP/1.1
 ```
 
 응답 예시 (`200`):
@@ -54,16 +56,16 @@ GET /api/boards HTTP/1.1
 }
 ```
 
-### `GET /api/boards/{boardId}/categories`
+### `GET /board-service/api/boards/{boardId}/categories`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/boards/{boardId}/categories` | 공개 | 경로 boardId | `Category[]` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/boards/{boardId}/categories` | `GET /api/boards/{boardId}/categories` | 공개 | 경로 boardId | `Category[]` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/boards/board_01/categories HTTP/1.1
+GET /board-service/api/boards/board_01/categories HTTP/1.1
 ```
 
 응답 예시 (`200`):
@@ -79,16 +81,16 @@ GET /api/boards/board_01/categories HTTP/1.1
 }
 ```
 
-### `GET /api/posts`
+### `GET /board-service/api/posts`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/posts` | 공개 | `boardId,categoryId?,page,size` | `Page<PostSummary>` / 200 | 400 INVALID_FILTER, 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/posts` | `GET /api/posts` | 공개 | `boardUuid,categoryId?,page,size` | `Page<PostSummary>` / 200 | 400 INVALID_FILTER, 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/posts?boardId=board_01&page=0&size=20 HTTP/1.1
+GET /board-service/api/posts?boardUuid=bd000000-0000-4000-8000-000000000001&page=0&size=20 HTTP/1.1
 ```
 
 응답 예시 (`200`):
@@ -106,16 +108,16 @@ GET /api/posts?boardId=board_01&page=0&size=20 HTTP/1.1
 }
 ```
 
-### `GET /api/posts/{postId}`
+### `GET /board-service/api/posts/{postId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/posts/{postId}` | 공개 | 경로 postId | `PostDetail` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/posts/{postId}` | `GET /api/posts/{postId}` | 공개 | 경로 postId | `PostDetail` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/posts/post_01 HTTP/1.1
+GET /board-service/api/posts/post_01 HTTP/1.1
 ```
 
 응답 예시 (`200`):
@@ -136,7 +138,6 @@ GET /api/posts/post_01 HTTP/1.1
       "profileMedia": null
     },
     "likeCount": 0,
-    "viewCount": 1,
     "commentCount": 0,
     "likedByMe": null,
     "createdAt": "2026-11-19T10:00:00+09:00",
@@ -147,18 +148,18 @@ GET /api/posts/post_01 HTTP/1.1
 }
 ```
 
-### `POST /api/posts`
+### `POST /board-service/api/posts`
 
 > 아래 JSON 요청과 `mediaIds` 예시는 기존 API 초안이다. 확정된 새 흐름은 저장 버튼 이후 파일 업로드 → 비공개 임시 게시글 저장 → 첨부 연결 → 공개이며, 파일 전송 및 재시도 요청의 최종 경로·본문은 미정이다. 미구현 설계다.
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `POST /api/posts` | 필수 | JSON `PostWrite` | `PostDetail` / 201 | 400 VALIDATION_ERROR, 409 MEDIA_NOT_READY, 422 ATTACHMENT_LIMIT_EXCEEDED |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `POST /board-service/api/posts` | `POST /api/posts` | 필수 | JSON `PostWrite` | `PostDetail` / 201 | 400 VALIDATION_ERROR, 409 MEDIA_NOT_READY, 422 ATTACHMENT_LIMIT_EXCEEDED |
 
 요청 예시:
 
 ```http
-POST /api/posts HTTP/1.1
+POST /board-service/api/posts HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -190,7 +191,6 @@ Content-Type: application/json
       "profileMedia": null
     },
     "likeCount": 0,
-    "viewCount": 1,
     "commentCount": 0,
     "likedByMe": false,
     "createdAt": "2026-11-19T10:00:00+09:00",
@@ -201,16 +201,16 @@ Content-Type: application/json
 }
 ```
 
-### `PATCH /api/posts/{postId}`
+### `PATCH /board-service/api/posts/{postId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `PATCH /api/posts/{postId}` | 필수·작성자 | JSON `title?,content?,mediaIds?` | `PostDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND, 422 ATTACHMENT_LIMIT_EXCEEDED |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `PATCH /board-service/api/posts/{postId}` | `PATCH /api/posts/{postId}` | 필수·작성자 | JSON `title?,content?,mediaIds?` | `PostDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND, 422 ATTACHMENT_LIMIT_EXCEEDED |
 
 요청 예시:
 
 ```http
-PATCH /api/posts/post_01 HTTP/1.1
+PATCH /board-service/api/posts/post_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -237,7 +237,6 @@ Content-Type: application/json
       "profileMedia": null
     },
     "likeCount": 0,
-    "viewCount": 1,
     "commentCount": 0,
     "likedByMe": false,
     "createdAt": "2026-11-19T10:00:00+09:00",
@@ -248,31 +247,31 @@ Content-Type: application/json
 }
 ```
 
-### `DELETE /api/posts/{postId}`
+### `DELETE /board-service/api/posts/{postId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `DELETE /api/posts/{postId}` | 필수·작성자 | 경로 postId | 본문 없음 / 204 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `DELETE /board-service/api/posts/{postId}` | `DELETE /api/posts/{postId}` | 필수·작성자 | 경로 postId | 본문 없음 / 204 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-DELETE /api/posts/post_01 HTTP/1.1
+DELETE /board-service/api/posts/post_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `204`, 본문 없음.
 
-### `PUT /api/posts/{postId}/like`
+### `PUT /board-service/api/posts/{postId}/like`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `PUT /api/posts/{postId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `PUT /board-service/api/posts/{postId}/like` | `PUT /api/posts/{postId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-PUT /api/posts/post_01/like HTTP/1.1
+PUT /board-service/api/posts/post_01/like HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -287,16 +286,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `DELETE /api/posts/{postId}/like`
+### `DELETE /board-service/api/posts/{postId}/like`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `DELETE /api/posts/{postId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `DELETE /board-service/api/posts/{postId}/like` | `DELETE /api/posts/{postId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-DELETE /api/posts/post_01/like HTTP/1.1
+DELETE /board-service/api/posts/post_01/like HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -311,16 +310,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/posts/{postId}/comments`
+### `GET /board-service/api/posts/{postId}/comments`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/posts/{postId}/comments` | 공개 | `page,size` 최상위만 | `Page<Comment>` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/posts/{postId}/comments` | `GET /api/posts/{postId}/comments` | 공개 | `page,size` 최상위만 | `Page<Comment>` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/posts/post_01/comments?page=0&size=20 HTTP/1.1
+GET /board-service/api/posts/post_01/comments?page=0&size=20 HTTP/1.1
 ```
 
 응답 예시 (`200`):
@@ -338,16 +337,16 @@ GET /api/posts/post_01/comments?page=0&size=20 HTTP/1.1
 }
 ```
 
-### `GET /api/comments/{commentId}/replies`
+### `GET /board-service/api/comments/{commentId}/replies`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/comments/{commentId}/replies` | 필수 | `page,size` 직계 답글 | `Page<Comment>` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/comments/{commentId}/replies` | `GET /api/comments/{commentId}/replies` | 필수 | `page,size` 직계 답글 | `Page<Comment>` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/comments/comment_01/replies?page=0&size=20 HTTP/1.1
+GET /board-service/api/comments/comment_01/replies?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -366,16 +365,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /api/posts/{postId}/comments`
+### `POST /board-service/api/posts/{postId}/comments`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `POST /api/posts/{postId}/comments` | 필수 | JSON `content:string,parentCommentId?:string` | `Comment` / 201 | 400 INVALID_PARENT, 409 COMMENT_DEPTH_EXCEEDED, 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `POST /board-service/api/posts/{postId}/comments` | `POST /api/posts/{postId}/comments` | 필수 | JSON `content:string,parentCommentId?:string` | `Comment` / 201 | 400 INVALID_PARENT, 409 COMMENT_DEPTH_EXCEEDED, 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-POST /api/posts/post_01/comments HTTP/1.1
+POST /board-service/api/posts/post_01/comments HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -410,16 +409,16 @@ Content-Type: application/json
 }
 ```
 
-### `PATCH /api/comments/{commentId}`
+### `PATCH /board-service/api/comments/{commentId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `PATCH /api/comments/{commentId}` | 필수·작성자 | JSON `content:string` | `Comment` / 200 | 404 NOT_FOUND, 409 COMMENT_HAS_REPLIES |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `PATCH /board-service/api/comments/{commentId}` | `PATCH /api/comments/{commentId}` | 필수·작성자 | JSON `content:string` | `Comment` / 200 | 404 NOT_FOUND, 409 COMMENT_HAS_REPLIES |
 
 요청 예시:
 
 ```http
-PATCH /api/comments/comment_01 HTTP/1.1
+PATCH /board-service/api/comments/comment_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -453,31 +452,31 @@ Content-Type: application/json
 }
 ```
 
-### `DELETE /api/comments/{commentId}`
+### `DELETE /board-service/api/comments/{commentId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `DELETE /api/comments/{commentId}` | 필수·작성자 | 경로 commentId | 본문 없음 / 204 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `DELETE /board-service/api/comments/{commentId}` | `DELETE /api/comments/{commentId}` | 필수·작성자 | 경로 commentId | 본문 없음 / 204 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-DELETE /api/comments/comment_01 HTTP/1.1
+DELETE /board-service/api/comments/comment_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `204`, 본문 없음.
 
-### `PUT /api/comments/{commentId}/like`
+### `PUT /board-service/api/comments/{commentId}/like`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `PUT /api/comments/{commentId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `PUT /board-service/api/comments/{commentId}/like` | `PUT /api/comments/{commentId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-PUT /api/comments/comment_01/like HTTP/1.1
+PUT /board-service/api/comments/comment_01/like HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -492,16 +491,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `DELETE /api/comments/{commentId}/like`
+### `DELETE /board-service/api/comments/{commentId}/like`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `DELETE /api/comments/{commentId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `DELETE /board-service/api/comments/{commentId}/like` | `DELETE /api/comments/{commentId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-DELETE /api/comments/comment_01/like HTTP/1.1
+DELETE /board-service/api/comments/comment_01/like HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -516,16 +515,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/report-reasons`
+### `GET /moderation-service/api/report-reasons`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/report-reasons` | 필수 | `targetType:POST 또는 COMMENT 또는 MEMBER` | `ReportReason[]` / 200 | 400 INVALID_TARGET_TYPE |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /moderation-service/api/report-reasons` | `GET /api/report-reasons` | 필수 | `targetType:POST 또는 COMMENT 또는 MEMBER` | `ReportReason[]` / 200 | 400 INVALID_TARGET_TYPE |
 
 요청 예시:
 
 ```http
-GET /api/report-reasons?targetType=POST HTTP/1.1
+GET /moderation-service/api/report-reasons?targetType=POST HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -542,16 +541,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /api/reports`
+### `POST /moderation-service/api/reports`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `POST /api/reports` | 필수 | JSON `ReportWrite` | `ReportReceipt` / 201 | 400 INVALID_REPORT_REASON, 400 SELF_REPORT_NOT_ALLOWED, 404 NOT_FOUND, 409 REPORT_ALREADY_EXISTS |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `POST /moderation-service/api/reports` | `POST /api/reports` | 필수 | JSON `ReportWrite` | `ReportReceipt` / 201 | 400 INVALID_REPORT_REASON, 400 SELF_REPORT_NOT_ALLOWED, 404 NOT_FOUND, 409 REPORT_ALREADY_EXISTS |
 
 요청 예시:
 
 ```http
-POST /api/reports HTTP/1.1
+POST /moderation-service/api/reports HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -575,16 +574,16 @@ Content-Type: application/json
 }
 ```
 
-### `GET /api/reports/me`
+### `GET /moderation-service/api/reports/me`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/reports/me` | 필수 | `page?,size?,status?,targetType?` | `Page<ReportHistory>` / 200 | 400 VALIDATION_ERROR |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /moderation-service/api/reports/me` | `GET /api/reports/me` | 필수 | `page?,size?,status?,targetType?` | `Page<ReportHistory>` / 200 | 400 VALIDATION_ERROR |
 
 요청 예시:
 
 ```http
-GET /api/reports/me?page=0&size=10&status=IN_REVIEW&targetType=POST HTTP/1.1
+GET /moderation-service/api/reports/me?page=0&size=10&status=IN_REVIEW&targetType=POST HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -614,16 +613,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/members/{memberId}/profile`
+### `GET /member-service/api/members/{memberId}/profile`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/members/{memberId}/profile` | 필수 | 경로 memberId | `{memberId,nickname,profileMedia}` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /member-service/api/members/{memberId}/profile` | `GET /api/members/{memberId}/profile` | 필수 | 경로 memberId | `{memberId,nickname,profileMedia}` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/members/member_02/profile HTTP/1.1
+GET /member-service/api/members/member_02/profile HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 

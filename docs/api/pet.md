@@ -1,5 +1,7 @@
 # 반려동물 관리
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `pet-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 **우선 개발.** PRD `PET-01`, `MED-01`, `D11·D12·D18`, 요구사항정의서 `(필수3)` C18:H22 기준. 반려동물·소유 관계는 MongoDB, 종·품종 기준 데이터는 MySQL, 파일 메타데이터는 공통 미디어 저장소에서 관리한다.
 
 [공통 계약](README.md#공통-계약)을 함께 적용한다. 아래 경로·필드·오류 코드는 API 설계 초안이며 미정 정책은 마지막 절에서 추적한다.
@@ -18,16 +20,16 @@ PetWrite는 입력 가능한 전체 필드를 나열한 것이다. 생성 시 �
 
 ## 엔드포인트
 
-### `GET /api/pets`
+### `GET /pet-service/api/pets`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/pets` | 필수 | `page,size` | `Page<PetSummary>` / 200 | 공통 오류 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /pet-service/api/pets` | `GET /api/pets` | 필수 | `page,size` | `Page<PetSummary>` / 200 | 공통 오류 |
 
 요청 예시:
 
 ```http
-GET /api/pets?page=0&size=20 HTTP/1.1
+GET /pet-service/api/pets?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -46,16 +48,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/pets/{petId}`
+### `GET /pet-service/api/pets/{petId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/pets/{petId}` | 필수 | 경로 petId | `PetDetail` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /pet-service/api/pets/{petId}` | `GET /api/pets/{petId}` | 필수 | 경로 petId | `PetDetail` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/pets/pet_01 HTTP/1.1
+GET /pet-service/api/pets/pet_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -84,16 +86,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /api/pets`
+### `POST /pet-service/api/pets`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `POST /api/pets` | 필수 | JSON `PetWrite` | `PetDetail` / 201 | 400 VALIDATION_ERROR, 404 MEDIA_NOT_FOUND, 409 MEDIA_NOT_READY |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `POST /pet-service/api/pets` | `POST /api/pets` | 필수 | JSON `PetWrite` | `PetDetail` / 201 | 400 VALIDATION_ERROR, 404 MEDIA_NOT_FOUND, 409 MEDIA_NOT_READY |
 
 요청 예시:
 
 ```http
-POST /api/pets HTTP/1.1
+POST /pet-service/api/pets HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -136,16 +138,16 @@ Content-Type: application/json
 }
 ```
 
-### `PATCH /api/pets/{petId}`
+### `PATCH /pet-service/api/pets/{petId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `PATCH /api/pets/{petId}` | 필수 | JSON PetWrite의 변경 필드 | `PetDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND, 409 MEDIA_NOT_READY |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `PATCH /pet-service/api/pets/{petId}` | `PATCH /api/pets/{petId}` | 필수 | JSON PetWrite의 변경 필드 | `PetDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND, 409 MEDIA_NOT_READY |
 
 요청 예시:
 
 ```http
-PATCH /api/pets/pet_01 HTTP/1.1
+PATCH /pet-service/api/pets/pet_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -179,31 +181,31 @@ Content-Type: application/json
 }
 ```
 
-### `DELETE /api/pets/{petId}`
+### `DELETE /pet-service/api/pets/{petId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `DELETE /api/pets/{petId}` | 필수 | 경로 petId | 본문 없음 / 204 | 404 NOT_FOUND, 409 PET_STATE_CONFLICT |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `DELETE /pet-service/api/pets/{petId}` | `DELETE /api/pets/{petId}` | 필수 | 경로 petId | 본문 없음 / 204 | 404 NOT_FOUND, 409 PET_STATE_CONFLICT |
 
 요청 예시:
 
 ```http
-DELETE /api/pets/pet_01 HTTP/1.1
+DELETE /pet-service/api/pets/pet_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `204`, 본문 없음.
 
-### `GET /api/pet-species`
+### `GET /pet-service/api/pet-species`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/pet-species` | 필수 | 없음 | `Species[]` / 200 | 503 REFERENCE_DATA_UNAVAILABLE |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /pet-service/api/pet-species` | `GET /api/pet-species` | 필수 | 없음 | `Species[]` / 200 | 503 REFERENCE_DATA_UNAVAILABLE |
 
 요청 예시:
 
 ```http
-GET /api/pet-species HTTP/1.1
+GET /pet-service/api/pet-species HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 

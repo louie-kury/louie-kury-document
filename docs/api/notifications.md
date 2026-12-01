@@ -1,5 +1,7 @@
 # API 계약 — 알림
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `notification-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 [PRD](../prd.md)의 NTF-01·COM-03, D15, Q24·Q26과 요구사항정의서 67~75행을 반영한 설계 초안이다. [공통 계약](README.md)을 적용한다. 시트 71행의 상담 알림은 미정이므로 아래 생성 유형에 포함하지 않는다.
 
 사용자가 제공한 SQL의 `svc_notification.notification`, `svc_notification.outbox`, `vet_query.q_notification` 컬럼과 제약은 [알림 ERD](../erd/svc_notification.md)와 [조회 모델 ERD](../erd/vet_query.md)에 기록한다. `notification`은 수신자·이벤트 조합을 UNIQUE로 보장하며 현재 SQL에서 `read_at`만 NULL이다. 조회 모델의 `is_unread`는 `read_at`에서 생성된다. 후속 합의에 따라 외부 `notificationId`는 `notification.uuid`를 사용한다. 원본과 조회 모델의 동기화 방식은 미정이다.
@@ -19,16 +21,16 @@
 
 모든 API는 Bearer 액세스 토큰으로 로그인한 본인만 사용한다. 수신자를 지정하는 입력은 받지 않는다.
 
-### `GET /api/notifications`
+### `GET /notification-service/api/notifications`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/notifications` | 로그인 | 쿼리 `page`, `size` | 200 `Page<Notification>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED` | NTF-01, 시트 67행 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /notification-service/api/notifications` | `GET /api/notifications` | 로그인 | 쿼리 `page`, `size` | 200 `Page<Notification>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED` | NTF-01, 시트 67행 |
 
 요청 예시:
 
 ```http
-GET /api/notifications?page=0&size=20 HTTP/1.1
+GET /notification-service/api/notifications?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -47,16 +49,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/notifications/unread-count`
+### `GET /notification-service/api/notifications/unread-count`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/notifications/unread-count` | 로그인 | 없음 | 200 `UnreadCount` | 401 `UNAUTHORIZED` | NTF-01, 시트 68행 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /notification-service/api/notifications/unread-count` | `GET /api/notifications/unread-count` | 로그인 | 없음 | 200 `UnreadCount` | 401 `UNAUTHORIZED` | NTF-01, 시트 68행 |
 
 요청 예시:
 
 ```http
-GET /api/notifications/unread-count HTTP/1.1
+GET /notification-service/api/notifications/unread-count HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -70,16 +72,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `PATCH /api/notifications/{notificationId}/read`
+### `PATCH /notification-service/api/notifications/{notificationId}/read`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `PATCH /api/notifications/{notificationId}/read` | 로그인 | 문자열 경로 ID, 본문 없음 | 200 `Notification` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | NTF-01, 시트 75행 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `PATCH /notification-service/api/notifications/{notificationId}/read` | `PATCH /api/notifications/{notificationId}/read` | 로그인 | 문자열 경로 ID, 본문 없음 | 200 `Notification` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | NTF-01, 시트 75행 |
 
 요청 예시:
 
 ```http
-PATCH /api/notifications/550e8400-e29b-41d4-a716-446655440001/read HTTP/1.1
+PATCH /notification-service/api/notifications/550e8400-e29b-41d4-a716-446655440001/read HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -99,16 +101,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /api/notifications/read-all`
+### `POST /notification-service/api/notifications/read-all`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `POST /api/notifications/read-all` | 로그인 | 본문 없음 | 200 `ReadAllResult` | 401 `UNAUTHORIZED` | NTF-01, 시트 75행 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST /notification-service/api/notifications/read-all` | `POST /api/notifications/read-all` | 로그인 | 본문 없음 | 200 `ReadAllResult` | 401 `UNAUTHORIZED` | NTF-01, 시트 75행 |
 
 요청 예시:
 
 ```http
-POST /api/notifications/read-all HTTP/1.1
+POST /notification-service/api/notifications/read-all HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -124,16 +126,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/notifications/stream`
+### `GET /notification-service/api/notifications/stream`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/notifications/stream` | 로그인 | 없음 | 200 `text/event-stream` | 연결 전 401 `UNAUTHORIZED`, 503 `NOTIFICATION_STREAM_UNAVAILABLE` | NTF-01, 시트 73행, D15 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /notification-service/api/notifications/stream` | `GET /api/notifications/stream` | 로그인 | 없음 | 200 `text/event-stream` | 연결 전 401 `UNAUTHORIZED`, 503 `NOTIFICATION_STREAM_UNAVAILABLE` | NTF-01, 시트 73행, D15 |
 
 요청 예시:
 
 ```http
-GET /api/notifications/stream HTTP/1.1
+GET /notification-service/api/notifications/stream HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 

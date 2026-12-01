@@ -168,7 +168,7 @@ Browser → Next.js (Server Component / Route Handler / Server Action)
 - 브라우저의 동적 요청은 필요에 따라 Next.js Route Handler 등을 호출한다.
 - 서버 렌더링 요청은 불필요한 자체 HTTP 우회 호출 없이 서버 API 모듈에서 Gateway로 호출할 수 있다.
 - Server Action은 모든 API를 대체하는 범용 프록시로 사용하지 않고, 해당 액션의 특성과 보안 정책을 검토한다.
-- Next.js 서버에서 Gateway를 호출할 때 서버 전용 URL과 자격 증명을 사용한다.
+- Next.js 서버에서 Gateway를 호출할 때 서버 전용 Gateway 기본 주소에 API 명세의 `/{서비스명}/api/...` 경로를 붙이고 서버 전용 자격 증명을 사용한다. 로컬 게시판 목록 예시는 `GET http://localhost:8080/board-service/api/boards`다.
 - Spring 서비스 간 호출과 Eureka 디스커버리는 백엔드 책임이다. **브라우저에서 개별 마이크로서비스 주소로 직접 호출하는 것은 금지**한다. 아래 예외는 오직 승인된 **API Gateway 공개 엔드포인트** 등에 대한 직접 호출을 뜻한다.
 
 ### 8.2 직접 호출 예외

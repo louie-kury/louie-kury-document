@@ -1,5 +1,7 @@
 # 공통 미디어
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `media-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 **우선 개발.** PRD `MED-01`, `HLT-04`, `D19`, 요구사항정의서 C76:H89 기준. 미디어 메타데이터와 첨부 연결의 확정 SQL은 [서비스별 미디어 ERD](../erd/svc_media.md)의 `svc_media`를 따른다. 이 문서는 합의된 목표 설계이며 새 서비스에 구현된 동작을 뜻하지 않는다.
 
 [공통 계약](README.md#공통-계약)을 함께 적용한다. 아래 경로·필드·오류 코드는 API 설계 초안이며 미정 정책은 마지막 절에서 추적한다.
@@ -33,16 +35,16 @@
 
 ## 엔드포인트
 
-### `POST /api/media`
+### `POST /media-service/api/media`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `POST /api/media` | 필수 | multipart `file`, `usage` | `MediaDetail(status=READY)` / 201 | 400 INVALID_MEDIA_TYPE, 413 FILE_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 503 STORAGE_UNAVAILABLE |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `POST /media-service/api/media` | `POST /api/media` | 필수 | multipart `file`, `usage` | `MediaDetail(status=READY)` / 201 | 400 INVALID_MEDIA_TYPE, 413 FILE_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 503 STORAGE_UNAVAILABLE |
 
 요청 예시:
 
 ```http
-POST /api/media HTTP/1.1
+POST /media-service/api/media HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: multipart/form-data; boundary=<boundary>
 
@@ -67,7 +69,7 @@ Content-Type: image/jpeg
     "fileName": "photo.jpg",
     "contentType": "image/jpeg",
     "fileSize": 1024,
-    "fileUrl": "/api/media/550e8400-e29b-41d4-a716-446655440000/file",
+    "fileUrl": "/media-service/api/media/550e8400-e29b-41d4-a716-446655440000/file",
     "usage": "PET_PROFILE",
     "status": "READY",
     "createdAt": "2026-11-19T10:00:00+09:00"
@@ -75,16 +77,16 @@ Content-Type: image/jpeg
 }
 ```
 
-### `GET /api/media/{mediaId}`
+### `GET /media-service/api/media/{mediaId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/media/{mediaId}` | 사용처에 따름 | 경로 mediaId | `MediaDetail` / 200 | 404 NOT_FOUND |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /media-service/api/media/{mediaId}` | `GET /api/media/{mediaId}` | 사용처에 따름 | 경로 mediaId | `MediaDetail` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /api/media/550e8400-e29b-41d4-a716-446655440000 HTTP/1.1
+GET /media-service/api/media/550e8400-e29b-41d4-a716-446655440000 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -97,7 +99,7 @@ Authorization: Bearer <액세스 토큰>
     "fileName": "photo.jpg",
     "contentType": "image/jpeg",
     "fileSize": 1024,
-    "fileUrl": "/api/media/550e8400-e29b-41d4-a716-446655440000/file",
+    "fileUrl": "/media-service/api/media/550e8400-e29b-41d4-a716-446655440000/file",
     "usage": "PET_PROFILE",
     "status": "READY",
     "createdAt": "2026-11-19T10:00:00+09:00"
@@ -105,31 +107,31 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/media/{mediaId}/file`
+### `GET /media-service/api/media/{mediaId}/file`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `GET /api/media/{mediaId}/file` | 사용처에 따름 | 경로 mediaId | 파일 바이너리 / 200 | 404 NOT_FOUND, 503 STORAGE_UNAVAILABLE |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /media-service/api/media/{mediaId}/file` | `GET /api/media/{mediaId}/file` | 사용처에 따름 | 경로 mediaId | 파일 바이너리 / 200 | 404 NOT_FOUND, 503 STORAGE_UNAVAILABLE |
 
 요청 예시:
 
 ```http
-GET /api/media/550e8400-e29b-41d4-a716-446655440000/file HTTP/1.1
+GET /media-service/api/media/550e8400-e29b-41d4-a716-446655440000/file HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `200`과 파일 바이너리. `Content-Type`과 파일명은 검증된 파일 메타데이터에 따르며 이미지와 동영상은 `Content-Disposition: inline`을 사용한다.
 
-### `DELETE /api/media/{mediaId}`
+### `DELETE /media-service/api/media/{mediaId}`
 
-| 메서드·경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
-| --- | --- | --- | --- | --- |
-| `DELETE /api/media/{mediaId}` | 필수 | 경로 mediaId | 본문 없음 / 204 | 404 NOT_FOUND, 409 MEDIA_IN_USE |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| `DELETE /media-service/api/media/{mediaId}` | `DELETE /api/media/{mediaId}` | 필수 | 경로 mediaId | 본문 없음 / 204 | 404 NOT_FOUND, 409 MEDIA_IN_USE |
 
 요청 예시:
 
 ```http
-DELETE /api/media/550e8400-e29b-41d4-a716-446655440000 HTTP/1.1
+DELETE /media-service/api/media/550e8400-e29b-41d4-a716-446655440000 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 

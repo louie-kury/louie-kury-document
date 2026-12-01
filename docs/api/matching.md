@@ -1,5 +1,7 @@
 # 실시간 상담 매칭 API
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `matching-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 **후순위 설계 초안**이다. [PRD](../prd.md)의 `CON-01`~`CON-05`, `VET-01`과 요구사항정의서 `(필수3)요구사항정의서` 42~48행을 근거로 한다. 보호자는 위치 기반 매칭으로 채팅·화상 상담을 신청하고 진행·종료·이력을 확인한다.
 
 [공통 계약](README.md)을 적용한다. 아래 모델은 성공 응답 `data`이며 모든 ID는 문자열이다. HTTP 경로·상태 코드·내부 상태의 영문 표기는 이번 설계안이다. 가용 정보·수락·상담 연결의 외부 제공 계약은 `D04`~`D07`·`D17`에서 확인한다.
@@ -26,20 +28,20 @@
 
 모든 API는 Bearer 인증이 필요하며 로그인 사용자의 상담에 한정한다.
 
-공개 API에서는 상담 신청부터 매칭을 시작한다. `/api/consultations/{consultationId}/matching`은 해당 상담의 매칭 진행과 결과를 조회하는 경로다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 공통 계약의 401, 존재하지 않거나 본인 상담이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
+공개 API에서는 상담 신청부터 매칭을 시작한다. `/matching-service/api/consultations/{consultationId}/matching`은 해당 상담의 매칭 진행과 결과를 조회하는 경로다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 공통 계약의 401, 존재하지 않거나 본인 상담이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
 
-### `POST /api/consultations`
+### `POST /matching-service/api/consultations`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 실시간 상담 신청 | `POST /api/consultations` | Body `ConsultationInput`, Header `Idempotency-Key` | `ConsultationDetail`, 201 | 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-01·CON-05 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 실시간 상담 신청 | `POST /matching-service/api/consultations` | `POST /api/consultations` | Body `ConsultationInput`, Header `Idempotency-Key` | `ConsultationDetail`, 201 | 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-01·CON-05 |
 
 보호자와 반려동물의 관계를 확인하고 유효한 진료 과목·긴급 여부·위치·채널을 검사한다. 신청 접수는 매칭 성공을 뜻하지 않으며 응답의 `MATCHING`은 대기 상태다. 인증 정보에서 보호자를 식별하며 다른 보호자의 동물은 조회할 수 없는 동물과 같이 404로 처리한다. 동일한 멱등성 키와 입력의 재시도는 기존 결과를 반환하고, 동일 키에 다른 입력이면 409다.
 
 요청 예시:
 
 ```http
-POST /api/consultations HTTP/1.1
+POST /matching-service/api/consultations HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -77,16 +79,16 @@ Content-Type: application/json
 }
 ```
 
-### `GET /api/consultations`
+### `GET /matching-service/api/consultations`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 내 상담 목록 | `GET /api/consultations` | Query `petId?:string`, `status?:string`, `page`, `size` | `Page<ConsultationItem>`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND | CON-04 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 내 상담 목록 | `GET /matching-service/api/consultations` | `GET /api/consultations` | Query `petId?:string`, `status?:string`, `page`, `size` | `Page<ConsultationItem>`, 200 | 400 VALIDATION_ERROR, 404 NOT_FOUND | CON-04 |
 
 요청 예시:
 
 ```http
-GET /api/consultations?page=0&size=20 HTTP/1.1
+GET /matching-service/api/consultations?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -105,16 +107,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/consultations/{consultationId}`
+### `GET /matching-service/api/consultations/{consultationId}`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 상담 상세 | `GET /api/consultations/{consultationId}` | 없음 | `ConsultationDetail`, 200 | 404 NOT_FOUND | CON-04 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 상담 상세 | `GET /matching-service/api/consultations/{consultationId}` | `GET /api/consultations/{consultationId}` | 없음 | `ConsultationDetail`, 200 | 404 NOT_FOUND | CON-04 |
 
 요청 예시:
 
 ```http
-GET /api/consultations/consult_01 HTTP/1.1
+GET /matching-service/api/consultations/consult_01 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -138,18 +140,18 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/consultations/{consultationId}/matching`
+### `GET /matching-service/api/consultations/{consultationId}/matching`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 매칭 진행·결과 | `GET /api/consultations/{consultationId}/matching` | 없음 | `MatchingStatus`, 200 | 404 NOT_FOUND | CON-02·CON-05 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 매칭 진행·결과 | `GET /matching-service/api/consultations/{consultationId}/matching` | `GET /api/consultations/{consultationId}/matching` | 없음 | `MatchingStatus`, 200 | 404 NOT_FOUND | CON-02·CON-05 |
 
 `elapsedSeconds`는 요청 접수 이후 서버 기준 경과 시간이고, `expiresAt`은 확정된 기한이 없으면 `null`이다. `MATCHING`에서는 수의사가 `null`이며 `MATCHED`에서는 확정된 수의사와 병원 정보를 반환한다. `CANCELLED`와 `EXPIRED`는 각각 취소와 미매칭 종료를 나타낸다. 상태값은 외부 응답 초안이며 내부 저장 상태는 D18에서 정한다.
 
 요청 예시:
 
 ```http
-GET /api/consultations/consult_01/matching HTTP/1.1
+GET /matching-service/api/consultations/consult_01/matching HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -168,18 +170,18 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/consultations/{consultationId}/stream`
+### `GET /matching-service/api/consultations/{consultationId}/stream`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 매칭·상담 상태 구독 | `GET /api/consultations/{consultationId}/stream` | Header `Last-Event-ID?:string` | `ConsultationEvent` 스트림, 200 | 404 NOT_FOUND, 503 UPSTREAM_UNAVAILABLE | CON-02·CON-05 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 매칭·상담 상태 구독 | `GET /matching-service/api/consultations/{consultationId}/stream` | `GET /api/consultations/{consultationId}/stream` | Header `Last-Event-ID?:string` | `ConsultationEvent` 스트림, 200 | 404 NOT_FOUND, 503 UPSTREAM_UNAVAILABLE | CON-02·CON-05 |
 
 구독은 신청한 보호자 본인만 가능하다. 연결이 끊긴 뒤에는 매칭 상태 조회 API로 최신 상태를 확인한다. `Last-Event-ID`의 재전송 보장과 이벤트 유형은 D17에서 정하며, 현재 예시만으로 이벤트 유실이 없다고 가정하지 않는다.
 
 요청 예시:
 
 ```http
-GET /api/consultations/consult_01/stream HTTP/1.1
+GET /matching-service/api/consultations/consult_01/stream HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -191,18 +193,18 @@ event: <이벤트_유형>
 data: {"eventId":"event_01","type":"<이벤트_유형>","consultationId":"consult_01","occurredAt":"2026-11-19T10:00:00+09:00","data":{}}
 ```
 
-### `POST /api/consultations/{consultationId}/cancellation`
+### `POST /matching-service/api/consultations/{consultationId}/cancellation`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 상담 취소 | `POST /api/consultations/{consultationId}/cancellation` | Body `{reason?:string}` | `ConsultationDetail`, 200 | 404 NOT_FOUND, 409 STATE_CONFLICT | CON-02·CON-04 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 상담 취소 | `POST /matching-service/api/consultations/{consultationId}/cancellation` | `POST /api/consultations/{consultationId}/cancellation` | Body `{reason?:string}` | `ConsultationDetail`, 200 | 404 NOT_FOUND, 409 STATE_CONFLICT | CON-02·CON-04 |
 
 보호자는 매칭 대기 중 취소할 수 있다. 같은 취소를 다시 요청하면 기존 취소 결과를 반환한다. 취소와 수락·만료가 경합할 때는 확정된 상태에 따라 처리하며, 이미 취소·만료된 상담은 늦은 수락으로 연결하지 않는다. 매칭 후 취소는 D04·D17 확정 전까지 허용을 보장하지 않는다.
 
 요청 예시:
 
 ```http
-POST /api/consultations/consult_01/cancellation HTTP/1.1
+POST /matching-service/api/consultations/consult_01/cancellation HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -231,16 +233,16 @@ Content-Type: application/json
 }
 ```
 
-### `POST /api/consultations/{consultationId}/connections`
+### `POST /matching-service/api/consultations/{consultationId}/connections`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 상담 연결 | `POST /api/consultations/{consultationId}/connections` | Header `Idempotency-Key`, 본문 없음 | `Connection`, 201 | 404 NOT_FOUND, 409 STATE_CONFLICT·IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-03 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 상담 연결 | `POST /matching-service/api/consultations/{consultationId}/connections` | `POST /api/consultations/{consultationId}/connections` | Header `Idempotency-Key`, 본문 없음 | `Connection`, 201 | 404 NOT_FOUND, 409 STATE_CONFLICT·IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-03 |
 
 요청 예시:
 
 ```http
-POST /api/consultations/consult_01/connections HTTP/1.1
+POST /matching-service/api/consultations/consult_01/connections HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 ```
@@ -262,16 +264,16 @@ Idempotency-Key: <요청별 고유 키>
 }
 ```
 
-### `POST /api/consultations/{consultationId}/termination`
+### `POST /matching-service/api/consultations/{consultationId}/termination`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 상담 종료 요청 | `POST /api/consultations/{consultationId}/termination` | Header `Idempotency-Key`, 본문 없음 | `EndAcceptance`, 202 | 404 NOT_FOUND, 409 STATE_CONFLICT·IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-03·CON-04 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 상담 종료 요청 | `POST /matching-service/api/consultations/{consultationId}/termination` | `POST /api/consultations/{consultationId}/termination` | Header `Idempotency-Key`, 본문 없음 | `EndAcceptance`, 202 | 404 NOT_FOUND, 409 STATE_CONFLICT·IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-03·CON-04 |
 
 요청 예시:
 
 ```http
-POST /api/consultations/consult_01/termination HTTP/1.1
+POST /matching-service/api/consultations/consult_01/termination HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 ```
@@ -289,18 +291,18 @@ Idempotency-Key: <요청별 고유 키>
 }
 ```
 
-### `GET /api/consultations/{consultationId}/veterinarian`
+### `GET /matching-service/api/consultations/{consultationId}/veterinarian`
 
-| 기능 | 요청 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- |
-| 매칭 상대 정보 | `GET /api/consultations/{consultationId}/veterinarian` | 없음 | `VeterinarianInfo`, 200 | 404 NOT_FOUND, 409 STATE_CONFLICT, 503 UPSTREAM_UNAVAILABLE | VET-01 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 매칭 상대 정보 | `GET /matching-service/api/consultations/{consultationId}/veterinarian` | `GET /api/consultations/{consultationId}/veterinarian` | 없음 | `VeterinarianInfo`, 200 | 404 NOT_FOUND, 409 STATE_CONFLICT, 503 UPSTREAM_UNAVAILABLE | VET-01 |
 
 매칭이 확정되기 전에는 409를 반환한다. 확정 후 상대 정보 제공 서비스의 장애는 503으로 구분한다. 표시하는 수의사와 실제 상담 상대는 같아야 한다.
 
 요청 예시:
 
 ```http
-GET /api/consultations/consult_01/veterinarian HTTP/1.1
+GET /matching-service/api/consultations/consult_01/veterinarian HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 

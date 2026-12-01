@@ -1,5 +1,7 @@
 # API 계약 — 팔로우·팔로잉
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `board-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 [PRD](../prd.md)의 COM-03·NTF-01, D08·D15, Q26과 요구사항정의서 12~17행을 반영한 설계 초안이다. [공통 계약](README.md)을 적용한다. 엔드포인트·필드명은 구현 계약 제안이며 미정인 공개 범위를 확정하지 않는다.
 
 ## 요청·응답 모델
@@ -17,16 +19,16 @@
 
 목록·수 조회의 비회원 허용 여부는 D08 미정이다. 표의 로그인 표시는 검토할 잠정 인증안이며 비회원 공개 정책의 확정 근거로 사용하지 않는다. 변경과 본인 기준 상태 조회는 로그인한다.
 
-### `PUT /api/members/{memberId}/following`
+### `PUT /board-service/api/members/{memberId}/following`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `PUT /api/members/{memberId}/following` | 로그인 | 경로 `memberId`, 본문 없음 | 200 `FollowStatus` (`following:true`) | 400 `SELF_FOLLOW_NOT_ALLOWED`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 12행 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `PUT /board-service/api/members/{memberId}/following` | `PUT /api/members/{memberId}/following` | 로그인 | 경로 `memberId`, 본문 없음 | 200 `FollowStatus` (`following:true`) | 400 `SELF_FOLLOW_NOT_ALLOWED`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 12행 |
 
 요청 예시:
 
 ```http
-PUT /api/members/member_02/following HTTP/1.1
+PUT /board-service/api/members/member_02/following HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -41,31 +43,31 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `DELETE /api/members/{memberId}/following`
+### `DELETE /board-service/api/members/{memberId}/following`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `DELETE /api/members/{memberId}/following` | 로그인 | 경로 `memberId`, 본문 없음 | 204 | 400 `SELF_FOLLOW_NOT_ALLOWED`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 13행 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `DELETE /board-service/api/members/{memberId}/following` | `DELETE /api/members/{memberId}/following` | 로그인 | 경로 `memberId`, 본문 없음 | 204 | 400 `SELF_FOLLOW_NOT_ALLOWED`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 13행 |
 
 요청 예시:
 
 ```http
-DELETE /api/members/member_02/following HTTP/1.1
+DELETE /board-service/api/members/member_02/following HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `204`, 본문 없음.
 
-### `GET /api/members/{memberId}/followers`
+### `GET /board-service/api/members/{memberId}/followers`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/members/{memberId}/followers` | 로그인 잠정안 | 경로 `memberId`, 쿼리 `page`, `size` | 200 `Page<FollowMember>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 14행, D08 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/members/{memberId}/followers` | `GET /api/members/{memberId}/followers` | 로그인 잠정안 | 경로 `memberId`, 쿼리 `page`, `size` | 200 `Page<FollowMember>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 14행, D08 |
 
 요청 예시:
 
 ```http
-GET /api/members/member_02/followers?page=0&size=20 HTTP/1.1
+GET /board-service/api/members/member_02/followers?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -84,16 +86,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/members/{memberId}/following`
+### `GET /board-service/api/members/{memberId}/following`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/members/{memberId}/following` | 로그인 잠정안 | 경로 `memberId`, 쿼리 `page`, `size` | 200 `Page<FollowMember>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 15행, D08 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/members/{memberId}/following` | `GET /api/members/{memberId}/following` | 로그인 잠정안 | 경로 `memberId`, 쿼리 `page`, `size` | 200 `Page<FollowMember>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 15행, D08 |
 
 요청 예시:
 
 ```http
-GET /api/members/member_02/following?page=0&size=20 HTTP/1.1
+GET /board-service/api/members/member_02/following?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -112,16 +114,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/members/{memberId}/follow-status`
+### `GET /board-service/api/members/{memberId}/follow-status`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/members/{memberId}/follow-status` | 로그인 | 경로 `memberId` | 200 `FollowStatus` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 16행 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/members/{memberId}/follow-status` | `GET /api/members/{memberId}/follow-status` | 로그인 | 경로 `memberId` | 200 `FollowStatus` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 16행 |
 
 요청 예시:
 
 ```http
-GET /api/members/member_02/follow-status HTTP/1.1
+GET /board-service/api/members/member_02/follow-status HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -136,16 +138,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /api/members/{memberId}/follow-counts`
+### `GET /board-service/api/members/{memberId}/follow-counts`
 
-| 요청 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `GET /api/members/{memberId}/follow-counts` | 로그인 잠정안 | 경로 `memberId` | 200 `FollowCounts` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 17행, D08 |
+| Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET /board-service/api/members/{memberId}/follow-counts` | `GET /api/members/{memberId}/follow-counts` | 로그인 잠정안 | 경로 `memberId` | 200 `FollowCounts` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 17행, D08 |
 
 요청 예시:
 
 ```http
-GET /api/members/member_02/follow-counts HTTP/1.1
+GET /board-service/api/members/member_02/follow-counts HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 

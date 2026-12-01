@@ -195,7 +195,7 @@ community 트랜잭셔널 아웃박스
 
 #### `svc_community.post`
 
-게시글. 좋아요/조회 수는 두지 않는다
+게시글 본문과 작성 당시 스냅샷을 저장한다.
 
 | 컬럼 | 타입 | NULL | 기본값 | 속성 / 주석 |
 | --- | --- | --- | --- | --- |
@@ -203,6 +203,7 @@ community 트랜잭셔널 아웃박스
 | `uuid` | `CHAR(36)` | NOT NULL | — | — |
 | `board_id` | `BIGINT` | NOT NULL | — | — |
 | `category_id` | `BIGINT` | NOT NULL | — | — |
+| `creation_snapshot` | `JSON` | NULL | `NULL` | 작성 당시 제목·본문·카테고리명 |
 | `author_uuid` | `CHAR(36)` | NOT NULL | — | — |
 | `title` | `VARCHAR(200)` | NOT NULL | — | — |
 | `content` | `TEXT` | NOT NULL | — | — |

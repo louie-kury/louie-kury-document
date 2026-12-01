@@ -1,5 +1,7 @@
 # 지도·병원 조회 API
 
+**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `clinic-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+
 **후순위 설계 초안**이다. [PRD](../prd.md)의 지도 화면·`D16`과 요구사항정의서 `(필수3)요구사항정의서` 4행의 지역·현재 위치·진료 분야 필터를 근거로 한다. 병원 공개 정보의 제공 주체와 상세 공개 필드는 `D16` 확정 후 적용한다.
 
 [공통 계약](README.md)을 적용한다. 모든 ID는 문자열이며 아래 모델은 성공 본문의 `data`다.
@@ -17,16 +19,16 @@
 
 공개 조회를 가정한 설계안이며 비회원 접근 허용은 `D16`에서 확정한다.
 
-### `GET /api/hospitals`
+### `GET /clinic-service/api/hospitals`
 
-| 기능 | 요청 | 인증 초안 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- | --- |
-| 지도 병원 목록 | `GET /api/hospitals` | 공개 제안 | Query `region?:string`, `latitude?:number`, `longitude?:number`, `specialty?:string`, `page`, `size` | `Page<HospitalItem>`, 200 | 400 VALIDATION_ERROR, 503 UPSTREAM_UNAVAILABLE | 지도·D16 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 초안 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 지도 병원 목록 | `GET /clinic-service/api/hospitals` | `GET /api/hospitals` | 공개 제안 | Query `region?:string`, `latitude?:number`, `longitude?:number`, `specialty?:string`, `page`, `size` | `Page<HospitalItem>`, 200 | 400 VALIDATION_ERROR, 503 UPSTREAM_UNAVAILABLE | 지도·D16 |
 
 요청 예시:
 
 ```http
-GET /api/hospitals?page=0&size=20 HTTP/1.1
+GET /clinic-service/api/hospitals?page=0&size=20 HTTP/1.1
 ```
 
 응답 예시 (`200`):
@@ -44,16 +46,16 @@ GET /api/hospitals?page=0&size=20 HTTP/1.1
 }
 ```
 
-### `GET /api/hospitals/{hospitalId}`
+### `GET /clinic-service/api/hospitals/{hospitalId}`
 
-| 기능 | 요청 | 인증 초안 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- | --- |
-| 병원 상세 | `GET /api/hospitals/{hospitalId}` | 공개 제안 | Path `hospitalId:string` | `HospitalDetail`, 200 | 404 NOT_FOUND, 503 UPSTREAM_UNAVAILABLE | 지도·D16 |
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 초안 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 병원 상세 | `GET /clinic-service/api/hospitals/{hospitalId}` | `GET /api/hospitals/{hospitalId}` | 공개 제안 | Path `hospitalId:string` | `HospitalDetail`, 200 | 404 NOT_FOUND, 503 UPSTREAM_UNAVAILABLE | 지도·D16 |
 
 요청 예시:
 
 ```http
-GET /api/hospitals/hospital_01 HTTP/1.1
+GET /clinic-service/api/hospitals/hospital_01 HTTP/1.1
 ```
 
 응답 예시 (`200`):
