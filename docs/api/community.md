@@ -27,7 +27,7 @@
 
 신고 저장 구조는 사용자 제공 SQL의 [신고 ERD](../erd/svc_moderation.md)를 따른다. `report`는 신고자·대상 UUID 및 유형, 본문·상태·검토 정보를 기록하고, `report_reason_pick`은 신고와 사유를 FK로 연결하며 같은 조합의 중복을 제한한다. `report_reason`의 `(target_type, code)`는 UNIQUE다. 신고 대상·신고자·검토자에는 다른 서비스의 FK가 없으며 `q_report.reason_codes`는 표시용이다. API `reportId`는 `report.uuid`를 사용하고 내부 관계는 숫자 `id`를 사용한다. 조회 모델의 동기화 방식은 미정이다.
 
-SQL의 신고 본문 `content`는 `VARCHAR(2000) NOT NULL`이다. 본문 필수·최대 2,000자는 [PRD COM-02](../prd.md#67-커뮤니티--com)에 반영되어 있으며, 공백만 입력한 내용은 거부하기로 결정했다. 길이 측정과 앞뒤 공백 저장 기준은 구현 설계에서 정한다. SQL에 `contextPostId` 저장 컬럼이 없어 회원 신고의 게시글 맥락을 보존할 구조가 필요하다. SQL의 대상·상태 컬럼은 VARCHAR이며 허용 코드는 선언되지 않았다.
+SQL의 신고 본문 `content`는 `VARCHAR(2000) NOT NULL`이다. 본문 필수·최대 2,000자는 [PRD COM-02](../prd.md#67-커뮤니티--com)에 반영되어 있으며, 공백만 입력한 내용은 거부하기로 결정했다. 길이 측정과 앞뒤 공백 저장 기준은 구현 설계에서 정한다. SQL에 `contextPostId` 저장 컬럼이 없어 회원 신고의 게시글 맥락을 보존할 구조가 필요하다. 팀 DB의 `report` 테이블은 CHECK 제약으로 신고자 유형을 `CAREGIVER`·`VETERINARIAN`, 대상 유형을 `CAREGIVER`·`VETERINARIAN`·`POST`·`COMMENT`로 제한한다. 신고 상태 필터와 응답의 `status`에는 DB와 같은 `RECEIVED`, `IN_PROGRESS`, `COMPLETED`를 사용한다. API 대상 유형 `MEMBER`와 DB 회원 유형 간 매핑은 후속 설계에서 정한다.
 
 ## 엔드포인트
 
@@ -583,7 +583,7 @@ Content-Type: application/json
 요청 예시:
 
 ```http
-GET /moderation-service/api/reports/me?page=0&size=10&status=IN_REVIEW&targetType=POST HTTP/1.1
+GET /moderation-service/api/reports/me?page=0&size=10&status=IN_PROGRESS&targetType=POST HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -601,7 +601,7 @@ Authorization: Bearer <액세스 토큰>
       "reasonCode": "ABUSE",
       "reasonName": "욕설·비방",
       "content": "신고 내용",
-      "status": "IN_REVIEW",
+      "status": "IN_PROGRESS",
       "receivedAt": "2026-11-19T10:00:00+09:00"
     }],
     "page": 0,
@@ -656,7 +656,7 @@ Authorization: Bearer <액세스 토큰>
 - 신고 사유는 하나를 선택하고 상세 내용은 필수이며 최대 2,000자다. 공백만 있는 내용은 빈 값으로 거부한다. 초기 사유는 욕설·비방, 음란물, 광고·도배, 개인정보 노출, 기타다. 사용 중지한 사유는 새 신고에서 선택할 수 없고 기존 신고 내역에는 유지한다.
 - 본인의 게시글·댓글·계정은 신고할 수 없다. 게시글·댓글은 신고자별 같은 대상을 한 번만 신고하며, 회원은 신고자·대상 회원·게시글 조합을 기준으로 중복을 제한한다. 동시 요청도 같은 기준을 지켜야 한다. 현재 SQL에는 이를 보장하는 제약과 회원 신고의 게시글 맥락 저장 구조가 없으므로 구현 설계에서 보완한다.
 - 신고 생성에는 공통 Idempotency-Key 제안을 적용한다. 같은 제출 재시도는 같은 접수 결과를 반환한다. 접수 후 신고자가 내용을 수정하거나 취소할 수 없다. 신고자와 운영 처리 내용을 공개 프로필·댓글에 노출하지 않는다.
-- 신고 상태는 `RECEIVED`(접수) → `IN_REVIEW`(검토 중) → `COMPLETED`(처리 완료)다. 운영자는 처리 결과를 조치함 또는 조치하지 않음으로 기록하고 메모를 선택적으로 남긴다. 신고자에게는 검토 완료만 알리고 조치 여부와 운영 메모는 공개하지 않는다. 접수 직후에는 화면에 접수 완료를 표시한다. 결과 저장과 완료 알림 전달 구조는 구현 설계에서 정한다.
+- 신고 상태는 `RECEIVED`(접수) → `IN_PROGRESS`(검토 중) → `COMPLETED`(처리 완료)다. 운영자는 처리 결과를 조치함 또는 조치하지 않음으로 기록하고 메모를 선택적으로 남긴다. 신고자에게는 검토 완료만 알리고 조치 여부와 운영 메모는 공개하지 않는다. 접수 직후에는 화면에 접수 완료를 표시한다. 결과 저장과 완료 알림 전달 구조는 구현 설계에서 정한다.
 - 신고자는 본인 내역에서 대상·사유·작성 내용·접수일·처리 상태를 조회할 수 있다. 페이지 크기는 기본 10개, 최대 50개다. `status`와 `targetType`은 선택 필터이며 함께 사용할 수 있다. 생략하면 전체 상태·유형을 조회하고 유효하지 않으면 400 `VALIDATION_ERROR`다. 접수일 내림차순, 동시각은 `reportId` 내림차순으로 정렬한다. 조회 모델 동기화는 구현 설계에서 정한다.
 - `targetDeleted`는 삭제된 사실을 확인한 경우에만 true다. 회원 신고는 `contextPostId`를 반환하고 게시글·댓글 신고는 null이다. 관련 게시글 ID를 유지하되 이동 시 현재 접근 권한과 삭제·숨김 상태를 확인하고 삭제되었거나 접근할 수 없음을 안내한다.
 - 신고된 게시글·댓글이 삭제돼도 신고 내역을 유지하고 삭제된 대상임을 표시한다. 소프트 삭제로 저장된 내용은 운영자만 확인한다. 신고 접수 당시 콘텐츠의 별도 사본은 보관하지 않으며, 수정 후에는 현재 저장된 내용으로 검토한다.
