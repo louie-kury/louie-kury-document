@@ -130,6 +130,8 @@ moderation 트랜잭셔널 아웃박스
 | `uk_reason_code` | UNIQUE | `target_type`, `code` |
 | `idx_reason_active` | INDEX | `target_type`, `active` |
 
+팀 DB의 문자셋은 `utf8mb4`, 정렬 규칙은 `utf8mb4_0900_ai_ci`다. `uk_reason_code`는 같은 `target_type`에서 `SPAM`과 `spam`을 같은 코드로 판정한다.
+
 **외래키**
 
 모델에 명시된 외래키가 없습니다.
@@ -161,4 +163,4 @@ moderation 트랜잭셔널 아웃박스
 
 ## 모델과 후속 정책의 차이
 
-위 구조는 원본 모델이다. 외부 `reportId`는 `report.uuid`를 사용한다. 합의한 신고당 사유 하나와 중복 신고 제한은 기존 UNIQUE만으로 보장되지 않는다. 회원 신고의 게시글 맥락, 처리 결과 및 완료 알림을 위한 저장·전달 구조와 제약은 구현 설계에서 보완한다. 상세 사유·상태 코드와 조회 모델 동기화는 미정이다. 제품 정책은 [PRD](../prd.md#67-커뮤니티--com), 동작은 [커뮤니티 API](../api/community.md)를 따른다.
+위 구조는 원본 모델이다. 외부 `reportId`는 `report.uuid`를 사용한다. 합의한 신고당 사유 하나와 중복 신고 제한은 기존 UNIQUE만으로 보장되지 않는다. 회원 신고의 게시글 맥락, 처리 결과 및 완료 알림을 위한 저장·전달 구조와 제약은 구현 설계에서 보완한다. 팀 DB의 `chk_report_status`와 신고 API는 `RECEIVED`, `IN_PROGRESS`, `COMPLETED`를 사용한다. 상세 사유 코드와 조회 모델 동기화는 미정이다. 제품 정책은 [PRD](../prd.md#67-커뮤니티--com), 동작은 [커뮤니티 API](../api/community.md)를 따른다.
