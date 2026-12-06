@@ -14,12 +14,13 @@
 | [팔로우·팔로잉](follow.md) | 우선 | 6 |
 | [알림](notifications.md) | 우선 | 5 |
 | [공통 미디어](media.md) | 우선 | 4 |
-| [커뮤니티·신고](community.md) | 우선 | 20 |
+| [Board·Comment](board-comment.md) | 우선 · 병원관리자 화면 포함 | 29 |
+| [커뮤니티 신고·프로필](community.md#신고프로필-api) | 우선 | 4 |
 | [건강 기록·병원진료](health.md) | 후순위 | 11 |
 | [실시간 상담 매칭](matching.md) | 후순위 | 9 |
 | [지도·병원 조회](hospital.md) | 후순위 | 2 |
 
-총 **90개 메서드·경로 조합**이다. 하나의 경로에 여러 HTTP 메서드가 있으면 각각 센다. 실시간 채널 제안도 포함한다.
+총 **103개 메서드·경로 조합**이다. 하나의 경로에 여러 HTTP 메서드가 있으면 각각 센다. 실시간 채널 제안도 포함한다.
 
 ## 저장소 경계
 
@@ -31,7 +32,7 @@
 
 현재 인증 서비스의 일반 가입은 위 일반 회원 프로필 설계와 달리 MySQL `user_profile`에 저장한다. MongoDB 사용 여부는 후속 검토 사항이다.
 
-API는 저장소의 물리 컬럼·MongoDB 문서 전체를 외부에 노출하지 않는다. 모든 ID는 문자열로 전송한다. MySQL BIGINT도 응답 JSON에서는 문자열이다. MongoDB 이력과 MySQL 기준 데이터의 연결은 애플리케이션에서 검증하며 저장소 간 FK를 가정하지 않는다.
+API는 저장소의 물리 컬럼·MongoDB 문서 전체를 외부에 노출하지 않는다. 모든 ID는 문자열로 전송한다. Board·Comment는 경로·쿼리·요청·응답에 리소스별 `*Uuid` 필드를 사용하고, 모든 연관 리소스를 UUID로 조회한다. 다른 도메인에서 노출하는 MySQL BIGINT는 JSON 문자열로 전송한다. MongoDB 이력과 MySQL 기준 데이터의 연결은 애플리케이션에서 검증하며 저장소 간 FK를 가정하지 않는다.
 
 <a id="공통-계약-초안"></a>
 
@@ -57,7 +58,8 @@ API는 저장소의 물리 컬럼·MongoDB 문서 전체를 외부에 노출하�
 | --- | --- | --- | --- |
 | 가입·로그인·인증 세션 | `auth-service` | `/auth-service/api/auth/**` | `lb://auth-service` |
 | 회원 정보·프로필 | `member-service` | `/member-service/api/**` | `lb://member-service` |
-| 게시판·게시글·댓글·좋아요·팔로우 | `board-service` | `/board-service/api/**` | `lb://board-service` |
+| 게시판·게시글 (게시글 좋아요·팔로우는 설계안) | `board-service` | `/board-service/api/**` | `lb://board-service` |
+| 댓글·답글 (댓글 좋아요 포함, [구현 상태](community.md#comment)) | `comment-service` | `/comment-service/api/**` | `lb://comment-service` |
 | 신고·신고 사유 | `moderation-service` | `/moderation-service/api/**` | `lb://moderation-service` |
 | 반려동물·예방접종·건강·진료 이력 | `pet-service` | `/pet-service/api/**` | `lb://pet-service` |
 | 미디어 업로드·조회 | `media-service` | `/media-service/api/**` | `lb://media-service` |
@@ -74,7 +76,8 @@ API는 저장소의 물리 컬럼·MongoDB 문서 전체를 외부에 노출하�
 ### 인증과 접근
 
 - 인증이 필요한 요청은 `Authorization: Bearer <accessToken>`을 사용한다. 가입·OAuth·이메일 증명·복구·갱신의 인증 수단은 auth.md의 각 행에 명시했다.
-- 게시글 공개 열람과 공개 첨부는 비회원도 이용할 수 있다. 팔로우 목록·수의 비회원 조회는 D08 미정이므로 잠정 로그인 설계안을 사용한다.
+- 게시글 공개 열람과 공개 첨부는 비회원도 이용할 수 있다. 게시글 목록·상세·최상위 댓글 조회에서 유효한 토큰이 있으면 해당 회원의 마지막 배치 반영값을 `likedByMe`로 반환하고, 토큰을 생략하면 null을 반환한다. [Board·Comment 명세](board-comment.md)
+- 팔로우 목록·수의 비회원 조회는 D08 미정이므로 잠정 로그인 설계안을 사용한다.
 - 요청자 식별자는 인증에서 결정한다. 클라이언트가 다른 사용자의 식별자를 본문에 넣어 주체를 바꾸지 못한다.
 - 본인 소유·당사자 제한 자원은 타인 ID와 없는 ID를 모두 404 `NOT_FOUND`로 처리한다. 명시적으로 공개된 프로필·콘텐츠는 공개 필드만 반환한다.
 - 파일 조회도 현재 원본 사용처의 권한·삭제·숨김 상태를 검사한다. 파일 식별자나 기존 URL은 추가 조회 권한을 주지 않는다.
@@ -152,7 +155,8 @@ JSON 요청은 `Content-Type: application/json`이다. 파일 업로드는 `mult
 - 가입·반려동물·접종·게시글·댓글·신고·건강/진료·상담 생성은 `Idempotency-Key` 헤더를 받는 설계안이다. 아직 자원 ID가 없는 인증 절차는 해당 문서의 challenge/ticket으로 구분한다.
 - 키는 인증 주체와 메서드·경로 범위에 묶는다. 공개 가입은 검증된 가입 절차에 묶는다. 같은 키·같은 입력은 기존 결과 또는 진행 중 상태를 반환하고 같은 키의 다른 입력은 409 `IDEMPOTENCY_CONFLICT`다.
 - 재시도 키의 보관기간·진행 중 응답·원문 비교 방식은 구현 전에 정한다. 키 보관 만료 후까지 중복 방지를 보장한다고 표현하지 않는다.
-- PUT 좋아요·팔로우와 개별 읽음처럼 목표 상태를 지정하는 요청은 같은 요청을 반복해도 수와 알림을 중복 생성하지 않는다. 언팔로우 후 재팔로우는 새로운 이벤트로 처리해 상대에게 새 알림을 생성한다.
+- 게시글·댓글 좋아요 PUT/DELETE는 Kafka 접수 시 202를 반환한다. 좋아요 관계와 수, 게시글 조회수는 배치로 DB에 반영한다. [Kafka 배치 계약](board-comment.md#kafka-배치-계약)
+- PUT 팔로우와 개별 읽음처럼 목표 상태를 지정하는 요청은 같은 요청을 반복해도 수와 알림을 중복 생성하지 않는다. 언팔로우 후 재팔로우는 새로운 이벤트로 처리해 상대에게 새 알림을 생성한다.
 - MySQL·MongoDB·파일 저장소·알림 전달이 함께 동작하는 경우 부분 실패를 기록·복구한다. 부모 저장 실패 후 기존 파일 연결을 보존하고, 사용 중 파일을 미사용 파일로 정리하지 않는다.
 - 소프트 삭제는 PRD의 자원별 정책을 따른다. 미사용 미디어의 최종 파기는 D19의 별도 보관·정리 정책을 적용한다.
 

@@ -1,6 +1,8 @@
 # 커뮤니티·신고
 
-**담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `board-service` (게시판·게시글·댓글·좋아요·팔로우), `moderation-service` (신고·신고 사유), `member-service` (회원 정보·프로필). [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
+화면 기준 Board 20개·Comment 9개의 요청, 권한, 성공 상태와 Kafka 배치 규칙은 [Board·Comment API 명세](board-comment.md)를 따른다. 이 문서는 기존 경로의 상세 예시·개발 브랜치 대조와 신고·프로필 계약을 담는다.
+
+**개발 기능별 API** — [Board](#board)는 게시판·게시글과 게시글 좋아요, [Comment](#comment)는 댓글·답글과 댓글 좋아요를 다룬다. 게시글·작성자·댓글 신고는 `moderation-service`, 작성자 프로필 조회는 `member-service`를 사용한다. [신고·프로필 API](#신고프로필-api) · [팔로우·팔로잉 명세](follow.md)
 
 **우선 개발.** PRD `COM-01·COM-02`, `NTF-01`, `MED-01`, `D08`, 요구사항정의서 C90:H103 기준. 게시글·댓글·반응·신고는 MySQL, 작성자 프로필은 MongoDB에서 조회한다.
 
@@ -10,26 +12,48 @@
 
 | 모델 | 필드 |
 | --- | --- |
-| Author | `memberId:string`, `nickname:string`, `profileMedia:MediaRef 또는 null` |
-| Board | `boardId:string`, `name:string` |
-| Category | `categoryId:string`, `name:string` |
-| PostWrite | `boardId:string`, `categoryId:string`, `title:string`, `content:string`, `mediaIds:string[]` |
-| PostSummary | `postId:string`, `boardId:string`, `category:Category`, `title:string`, `author:Author`, `likeCount:integer`, `commentCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
+| Author | `memberUuid:UUID 문자열`, `nickname:string`, `profileMedia:MediaRef 또는 null` |
+| Board | `boardUuid:UUID 문자열`, `name:string` |
+| Category | `categoryUuid:UUID 문자열`, `name:string` |
+| PostWrite | `boardUuid:UUID 문자열`, `categoryUuid:UUID 문자열`, `title:string`, `content:string`, `mediaUuids?:UUID 문자열[]` (첨부 전송 제안) |
+| PostSummary | `postUuid:UUID 문자열`, `boardUuid:UUID 문자열`, `category:Category`, `title:string`, `author:Author`, `likeCount:integer`, `viewCount:integer`, `commentCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
 | PostDetail | PostSummary + `content:string`, `media:MediaRef[]` |
-| Comment | `commentId:string`, `postId:string`, `parentCommentId:string 또는 null`, `depth:integer`, `author:Author 또는 null`, `content:string 또는 null`, `deleted:boolean`, `likeCount:integer`, `replyCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
-| Reaction | `liked:boolean`, `likeCount:integer` |
+| Comment | `commentUuid:UUID 문자열`, `postUuid:UUID 문자열`, `parentCommentUuid:UUID 문자열 또는 null`, `depth:integer`, `author:Author 또는 null`, `content:string 또는 null`, `deleted:boolean`, `likeCount:integer`, `replyCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
+| ReactionAccepted | `requestUuid:UUID 문자열`, `requestedLiked:boolean` (Kafka에 접수한 목표 상태) |
 | ReportReason | `reasonCode:string`, `name:string` |
 | ReportWrite | `targetType:string`, `targetId:string`, `reasonCode:string`, `content:string`, `contextPostId?:string` (MEMBER 신고에서 필요) |
 | ReportReceipt | `reportId:string`, `receivedAt:timestamp` |
 | ReportHistory | `reportId:string`, `targetType:string`, `targetId:string`, `targetDeleted:boolean`, `contextPostId:string 또는 null`, `reasonCode:string`, `reasonName:string`, `content:string`, `status:string`, `receivedAt:timestamp` |
 
-게시글 생성에 boardId는 서버가 제공한 유일한 초기 게시판을 사용한다. 게시판은 이후 확장을 지원한다. 게시글 생성 필드의 필수값·길이는 D08에서 확정한다. 비회원의 `likedByMe`는 null이며 회원의 실제 상태를 임의로 false 처리하지 않는다. 삭제 댓글은 본문 null과 deleted=true로 반환하고 화면에서 “삭제된 댓글입니다”로 표시한다.
+Board·Comment 경로와 DTO는 `boardUuid`, `categoryUuid`, `postUuid`, `commentUuid`, `parentCommentUuid`, `memberUuid` 등 리소스별 UUID 문자열을 사용한다. 연관 대상을 조회하고 연결할 때는 대상의 고유한 `uuid`를 사용한다. 예를 들어 글 작성 시 `boardUuid`는 `board.uuid`, `categoryUuid`는 `category.uuid`로 찾는다. 숫자 PK를 전달하거나 UUID 조회 실패 후 숫자 PK로 재조회하는 방식은 지원하지 않는다. [커뮤니티 ERD의 UUID 참조 기준](../erd/svc_community.md#uuid-참조-기준)
+
+게시글의 `postUuid`를 댓글 경로의 `{postUuid}`에 그대로 전달한다. 답글 작성 시 `parentCommentUuid`로 부모 댓글의 `uuid`를 찾고, 부모가 참조하는 게시글 UUID와 경로의 `postUuid`가 같은지 확인한다. 게시글·댓글 좋아요와 북마크·수정 이력처럼 콘텐츠를 참조하는 기능도 대상 UUID로 찾는다.
+
+첫 버전에는 게시판이 하나다. 글 작성에는 게시판·카테고리·제목·본문이 필요하고 첨부는 선택이다. 제목·본문의 입력 한도 등 세부 검증은 D08에서 정한다. 공개 목록·상세·최상위 댓글 조회에서 토큰을 생략하면 `likedByMe: null`, 유효한 토큰을 보내면 마지막 배치에서 반영된 회원의 좋아요 여부를 반환한다. 사용자별 응답은 공유 캐시에 저장하지 않는다. [PRD COM-01](../prd.md#67-커뮤니티--com)
 
 신고 저장 구조는 사용자 제공 SQL의 [신고 ERD](../erd/svc_moderation.md)를 따른다. `report`는 신고자·대상 UUID 및 유형, 본문·상태·검토 정보를 기록하고, `report_reason_pick`은 신고와 사유를 FK로 연결하며 같은 조합의 중복을 제한한다. `report_reason`의 `(target_type, code)`는 UNIQUE다. 신고 대상·신고자·검토자에는 다른 서비스의 FK가 없으며 `q_report.reason_codes`는 표시용이다. API `reportId`는 `report.uuid`를 사용하고 내부 관계는 숫자 `id`를 사용한다. 조회 모델의 동기화 방식은 미정이다.
 
 SQL의 신고 본문 `content`는 `VARCHAR(2000) NOT NULL`이다. 본문 필수·최대 2,000자는 [PRD COM-02](../prd.md#67-커뮤니티--com)에 반영되어 있으며, 공백만 입력한 내용은 거부하기로 결정했다. 길이 측정과 앞뒤 공백 저장 기준은 구현 설계에서 정한다. SQL에 `contextPostId` 저장 컬럼이 없어 회원 신고의 게시글 맥락을 보존할 구조가 필요하다. SQL의 대상·상태 컬럼은 VARCHAR이며 허용 코드는 선언되지 않았다.
 
-## 엔드포인트
+<a id="엔드포인트"></a>
+
+## Board
+
+Gateway 기본 경로는 `/board-service/api`다. 아래는 공용 명세 9개를 2026-12-06 기준 Board·Gateway의 `dev` 코드와 대조한 결과다. [게시판 컨트롤러](https://github.com/louie-kury/KGB-board-service/blob/eb0bc036312b0cdbb1985c695a0e81e8ddf95aba/src/main/java/com/louiekury/board/board/adapter/in/web/BoardController.java) · [게시글 컨트롤러](https://github.com/louie-kury/KGB-board-service/blob/eb0bc036312b0cdbb1985c695a0e81e8ddf95aba/src/main/java/com/louiekury/board/post/adapter/in/web/PostController.java)
+
+| 기능 | 메서드 | 경로 | 명세상 권한 | 개발 브랜치 상태 |
+| --- | --- | --- | --- | --- |
+| 게시판 목록 조회 | GET | `/boards` | 공개 | 구현. 응답 식별자 필드는 `uuid` |
+| 게시판 카테고리 조회 | GET | `/boards/{boardUuid}/categories` | 공개 | 컨트롤러 없음. Gateway는 인증 요구 |
+| 게시글 목록 조회 | GET | `/posts` | 공개 | 구현. `boardUuid` 쿼리 필수 |
+| 게시글 상세 조회 | GET | `/posts/{postUuid}` | 공개 | 구현 |
+| 게시글 작성 | POST | `/posts` | 로그인 | 구현. 첨부 없는 글만 허용 |
+| 게시글 수정 | PATCH | `/posts/{postUuid}` | 작성자 | 구현. 제목·본문만 변경 가능 |
+| 게시글 삭제 | DELETE | `/posts/{postUuid}` | 작성자 | 구현. 소프트 삭제 |
+| 게시글 좋아요 등록 | PUT | `/posts/{postUuid}/like` | 로그인 | 컨트롤러 없음 |
+| 게시글 좋아요 취소 | DELETE | `/posts/{postUuid}/like` | 로그인 | 컨트롤러 없음 |
+
+공용 명세의 9개와 별도로 Board 컨트롤러에는 게시판 생성 `POST /boards`, 이름 수정 `PATCH /boards/{uuid}`, 삭제 `DELETE /boards/{uuid}`가 있다. 아래 예시는 UUID 필드명을 통일한 목표 계약이다. 개발 브랜치의 게시판 목록은 `data[].uuid`를 반환하며, 목표 계약에서는 같은 값을 `data[].boardUuid`로 반환한다. 게시글 요청·응답 DTO도 목표 필드명에 맞춰야 한다. 게시글 응답에는 아직 `likeCount`, `commentCount`, `likedByMe`가 없다. [게시판 응답](https://github.com/louie-kury/KGB-board-service/blob/eb0bc036312b0cdbb1985c695a0e81e8ddf95aba/src/main/java/com/louiekury/board/board/adapter/in/web/vo/BoardResponseVo.java) · [게시글 응답](https://github.com/louie-kury/KGB-board-service/blob/eb0bc036312b0cdbb1985c695a0e81e8ddf95aba/src/main/java/com/louiekury/board/post/adapter/in/web/vo/PostSummaryResponseVo.java)
 
 ### `GET /board-service/api/boards`
 
@@ -49,23 +73,25 @@ GET /board-service/api/boards HTTP/1.1
 {
   "data": [
     {
-      "boardId": "board_01",
+      "boardUuid": "bd000000-0000-4000-8000-000000000001",
       "name": "자유게시판"
     }
   ]
 }
 ```
 
-### `GET /board-service/api/boards/{boardId}/categories`
+### `GET /board-service/api/boards/{boardUuid}/categories`
+
+카테고리가 아직 사용되지 않았어도 첫 글 작성 화면에서 선택할 수 있어야 한다. 현재 ERD의 카테고리는 게시판과 직접 연결되지 않는다. 초기 단일 게시판에서는 존재하는 게시판인지 확인한 뒤 공통 카테고리를 반환하는 안을 제안한다. 게시판이 여러 개가 될 때의 배정 방식은 별도 결정 사항이다.
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/boards/{boardId}/categories` | `GET /api/boards/{boardId}/categories` | 공개 | 경로 boardId | `Category[]` / 200 | 404 NOT_FOUND |
+| `GET /board-service/api/boards/{boardUuid}/categories` | `GET /api/boards/{boardUuid}/categories` | 공개 설계 · 개발 Gateway는 로그인 | 경로 boardUuid | `Category[]` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /board-service/api/boards/board_01/categories HTTP/1.1
+GET /board-service/api/boards/bd000000-0000-4000-8000-000000000001/categories HTTP/1.1
 ```
 
 응답 예시 (`200`):
@@ -74,7 +100,7 @@ GET /board-service/api/boards/board_01/categories HTTP/1.1
 {
   "data": [
     {
-      "categoryId": "category_01",
+      "categoryUuid": "ca000000-0000-4000-8000-000000000001",
       "name": "일상"
     }
   ]
@@ -85,7 +111,7 @@ GET /board-service/api/boards/board_01/categories HTTP/1.1
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/posts` | `GET /api/posts` | 공개 | `boardUuid,categoryId?,page,size` | `Page<PostSummary>` / 200 | 400 INVALID_FILTER, 404 NOT_FOUND |
+| `GET /board-service/api/posts` | `GET /api/posts` | 공개 | `boardUuid,categoryUuid?,page,size` | `Page<PostSummary>` / 200 | 400 INVALID_FILTER, 404 NOT_FOUND |
 
 요청 예시:
 
@@ -108,16 +134,17 @@ GET /board-service/api/posts?boardUuid=bd000000-0000-4000-8000-000000000001&page
 }
 ```
 
-### `GET /board-service/api/posts/{postId}`
+### `GET /board-service/api/posts/{postUuid}`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/posts/{postId}` | `GET /api/posts/{postId}` | 공개 | 경로 postId | `PostDetail` / 200 | 404 NOT_FOUND |
+| `GET /board-service/api/posts/{postUuid}` | `GET /api/posts/{postUuid}` | 공개 | 경로 postUuid | `PostDetail` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /board-service/api/posts/post_01 HTTP/1.1
+GET /board-service/api/posts/550e8400-e29b-41d4-a716-446655440001 HTTP/1.1
+X-View-Uuid: 026b105e-4604-4fb2-9a57-e46f0a750530
 ```
 
 응답 예시 (`200`):
@@ -125,19 +152,20 @@ GET /board-service/api/posts/post_01 HTTP/1.1
 ```json
 {
   "data": {
-    "postId": "post_01",
-    "boardId": "board_01",
+    "postUuid": "550e8400-e29b-41d4-a716-446655440001",
+    "boardUuid": "bd000000-0000-4000-8000-000000000001",
     "category": {
-      "categoryId": "category_01",
+      "categoryUuid": "ca000000-0000-4000-8000-000000000001",
       "name": "일상"
     },
     "title": "안녕하세요",
     "author": {
-      "memberId": "member_01",
+      "memberUuid": "ae000000-0000-4000-8000-000000000001",
       "nickname": "루이집사",
       "profileMedia": null
     },
     "likeCount": 0,
+    "viewCount": 12,
     "commentCount": 0,
     "likedByMe": null,
     "createdAt": "2026-11-19T10:00:00+09:00",
@@ -150,11 +178,11 @@ GET /board-service/api/posts/post_01 HTTP/1.1
 
 ### `POST /board-service/api/posts`
 
-> 아래 JSON 요청과 `mediaIds` 예시는 기존 API 초안이다. 확정된 새 흐름은 저장 버튼 이후 파일 업로드 → 비공개 임시 게시글 저장 → 첨부 연결 → 공개이며, 파일 전송 및 재시도 요청의 최종 경로·본문은 미정이다. 미구현 설계다.
+> 아래는 첨부 없는 글의 요청·응답 예시다. 첨부 글은 저장 버튼 이후 업로드 → 비공개 임시 글 저장 → 첨부 연결 → 공개 순서를 따른다. 파일 전송과 재시도에 사용할 계약은 [첨부 저장과 재시도 제안](#첨부-저장과-재시도-제안)을 참고한다.
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `POST /board-service/api/posts` | `POST /api/posts` | 필수 | JSON `PostWrite` | `PostDetail` / 201 | 400 VALIDATION_ERROR, 409 MEDIA_NOT_READY, 422 ATTACHMENT_LIMIT_EXCEEDED |
+| `POST /board-service/api/posts` | `POST /api/posts` | 필수 | JSON `PostWrite`, 글 단위 `Idempotency-Key` | 공개 완료 `PostDetail` / 201, 첨부 처리 중 202 제안 | 400 VALIDATION_ERROR, 409 MEDIA_NOT_READY·IDEMPOTENCY_CONFLICT, 422 ATTACHMENT_LIMIT_EXCEEDED |
 
 요청 예시:
 
@@ -165,11 +193,11 @@ Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
 
 {
-  "boardId": "board_01",
-  "categoryId": "category_01",
+  "boardUuid": "bd000000-0000-4000-8000-000000000001",
+  "categoryUuid": "ca000000-0000-4000-8000-000000000001",
   "title": "안녕하세요",
   "content": "반갑습니다.",
-  "mediaIds": []
+  "mediaUuids": []
 }
 ```
 
@@ -178,19 +206,20 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "postId": "post_01",
-    "boardId": "board_01",
+    "postUuid": "550e8400-e29b-41d4-a716-446655440001",
+    "boardUuid": "bd000000-0000-4000-8000-000000000001",
     "category": {
-      "categoryId": "category_01",
+      "categoryUuid": "ca000000-0000-4000-8000-000000000001",
       "name": "일상"
     },
     "title": "안녕하세요",
     "author": {
-      "memberId": "member_01",
+      "memberUuid": "ae000000-0000-4000-8000-000000000001",
       "nickname": "루이집사",
       "profileMedia": null
     },
     "likeCount": 0,
+    "viewCount": 0,
     "commentCount": 0,
     "likedByMe": false,
     "createdAt": "2026-11-19T10:00:00+09:00",
@@ -201,16 +230,18 @@ Content-Type: application/json
 }
 ```
 
-### `PATCH /board-service/api/posts/{postId}`
+### `PATCH /board-service/api/posts/{postUuid}`
+
+개발 브랜치는 제목·본문 수정을 지원한다. 아래의 `mediaUuids`는 첨부 수정 설계안이며, 개발 브랜치의 기존 첨부 필드로 빈 배열을 포함해 목록을 전달하면 검증 오류가 발생한다.
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `PATCH /board-service/api/posts/{postId}` | `PATCH /api/posts/{postId}` | 필수·작성자 | JSON `title?,content?,mediaIds?` | `PostDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND, 422 ATTACHMENT_LIMIT_EXCEEDED |
+| `PATCH /board-service/api/posts/{postUuid}` | `PATCH /api/posts/{postUuid}` | 필수·작성자 | JSON `title?,content?,mediaUuids?` | `PostDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND, 422 ATTACHMENT_LIMIT_EXCEEDED |
 
 요청 예시:
 
 ```http
-PATCH /board-service/api/posts/post_01 HTTP/1.1
+PATCH /board-service/api/posts/550e8400-e29b-41d4-a716-446655440001 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -224,102 +255,121 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "postId": "post_01",
-    "boardId": "board_01",
+    "postUuid": "550e8400-e29b-41d4-a716-446655440001",
+    "boardUuid": "bd000000-0000-4000-8000-000000000001",
     "category": {
-      "categoryId": "category_01",
+      "categoryUuid": "ca000000-0000-4000-8000-000000000001",
       "name": "일상"
     },
-    "title": "안녕하세요",
+    "title": "수정한 제목",
     "author": {
-      "memberId": "member_01",
+      "memberUuid": "ae000000-0000-4000-8000-000000000001",
       "nickname": "루이집사",
       "profileMedia": null
     },
     "likeCount": 0,
+    "viewCount": 12,
     "commentCount": 0,
     "likedByMe": false,
     "createdAt": "2026-11-19T10:00:00+09:00",
-    "updatedAt": null,
+    "updatedAt": "2026-11-19T10:05:00+09:00",
     "content": "반갑습니다.",
     "media": []
   }
 }
 ```
 
-### `DELETE /board-service/api/posts/{postId}`
+### `DELETE /board-service/api/posts/{postUuid}`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `DELETE /board-service/api/posts/{postId}` | `DELETE /api/posts/{postId}` | 필수·작성자 | 경로 postId | 본문 없음 / 204 | 404 NOT_FOUND |
+| `DELETE /board-service/api/posts/{postUuid}` | `DELETE /api/posts/{postUuid}` | 필수·작성자 | 경로 postUuid | 본문 없음 / 204 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-DELETE /board-service/api/posts/post_01 HTTP/1.1
+DELETE /board-service/api/posts/550e8400-e29b-41d4-a716-446655440001 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `204`, 본문 없음.
 
-### `PUT /board-service/api/posts/{postId}/like`
+### `PUT /board-service/api/posts/{postUuid}/like`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `PUT /board-service/api/posts/{postId}/like` | `PUT /api/posts/{postId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
+| `PUT /board-service/api/posts/{postUuid}/like` | `PUT /api/posts/{postUuid}/like` | 필수 | `Idempotency-Key` 헤더, 본문 없음 | `ReactionAccepted` / 202 | 400 VALIDATION_ERROR, 401 UNAUTHORIZED, 404 NOT_FOUND, 503 SERVICE_UNAVAILABLE |
 
 요청 예시:
 
 ```http
-PUT /board-service/api/posts/post_01/like HTTP/1.1
+PUT /board-service/api/posts/550e8400-e29b-41d4-a716-446655440001/like HTTP/1.1
 Authorization: Bearer <액세스 토큰>
+Idempotency-Key: 90103d91-8ca2-42dd-a142-33ed710ea350
 ```
 
-응답 예시 (`200`):
+응답 예시 (`202`):
 
 ```json
 {
   "data": {
-    "liked": true,
-    "likeCount": 1
+    "requestUuid": "90103d91-8ca2-42dd-a142-33ed710ea350",
+    "requestedLiked": true
   }
 }
 ```
 
-### `DELETE /board-service/api/posts/{postId}/like`
+### `DELETE /board-service/api/posts/{postUuid}/like`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `DELETE /board-service/api/posts/{postId}/like` | `DELETE /api/posts/{postId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
+| `DELETE /board-service/api/posts/{postUuid}/like` | `DELETE /api/posts/{postUuid}/like` | 필수 | `Idempotency-Key` 헤더, 본문 없음 | `ReactionAccepted` / 202 | 400 VALIDATION_ERROR, 401 UNAUTHORIZED, 404 NOT_FOUND, 503 SERVICE_UNAVAILABLE |
 
 요청 예시:
 
 ```http
-DELETE /board-service/api/posts/post_01/like HTTP/1.1
+DELETE /board-service/api/posts/550e8400-e29b-41d4-a716-446655440001/like HTTP/1.1
 Authorization: Bearer <액세스 토큰>
+Idempotency-Key: 90103d91-8ca2-42dd-a142-33ed710ea351
 ```
 
-응답 예시 (`200`):
+응답 예시 (`202`):
 
 ```json
 {
   "data": {
-    "liked": false,
-    "likeCount": 0
+    "requestUuid": "90103d91-8ca2-42dd-a142-33ed710ea351",
+    "requestedLiked": false
   }
 }
 ```
 
-### `GET /board-service/api/posts/{postId}/comments`
+## Comment
+
+Gateway 기본 경로는 `/comment-service/api`다. 아래는 2026-12-06 기준 Comment·Gateway의 `dev` 코드를 대조한 결과다. 댓글 조회·작성 메서드는 둘 다 `null`을 반환한다. 아래의 성공 응답과 처리 규칙은 기능 구현 시 충족할 명세다. [댓글 컨트롤러](https://github.com/louie-kury/KGB-comment-service/blob/f84232f360ab73e38bffc59ccf68f73a61907121/src/main/java/com/louiekury/comment/adapter/in/web/controller/CommentController.java) · [Gateway 라우트](https://github.com/louie-kury/gateway/blob/dcd288c5f6dd0b3cb9b089ef6ca5cdeaa2f224be/src/main/resources/application.yaml#L63-L66) · [Gateway 인증 조건](https://github.com/louie-kury/gateway/blob/dcd288c5f6dd0b3cb9b089ef6ca5cdeaa2f224be/src/main/java/com/example/gateway/adapter/in/web/AccessIdentityGatewayFilter.java#L157-L173)
+
+| 기능 | 메서드 | 경로 | 명세상 권한 | 개발 브랜치 상태 |
+| --- | --- | --- | --- | --- |
+| 게시글의 최상위 댓글 조회 | GET | `/posts/{postUuid}/comments` | 공개 | 경로만 선언. Gateway는 인증 요구 |
+| 댓글의 직계 답글 조회 | GET | `/comments/{commentUuid}/replies` | 로그인 | 설계안. 컨트롤러 없음 |
+| 댓글·답글 작성 | POST | `/posts/{postUuid}/comments` | 로그인 | 경로만 선언 |
+| 댓글·답글 수정 | PATCH | `/comments/{commentUuid}` | 작성자 | 설계안. 컨트롤러 없음 |
+| 댓글·답글 삭제 | DELETE | `/comments/{commentUuid}` | 작성자 | 설계안. 컨트롤러 없음 |
+| 댓글·답글 좋아요 등록 | PUT | `/comments/{commentUuid}/like` | 로그인 | 설계안. 컨트롤러 없음 |
+| 댓글·답글 좋아요 취소 | DELETE | `/comments/{commentUuid}/like` | 로그인 | 설계안. 컨트롤러 없음 |
+
+공용 작성 초안은 본문 `content`와 선택 필드 `parentCommentUuid`를 받는다. 작성자는 인증 정보에서, 깊이는 같은 글에 속한 부모 댓글에서 서버가 결정한다. 개발 브랜치의 요청 객체도 `parentCommentUuid`를 사용한다. 제품 정책은 최상위 댓글을 포함해 4단계까지 허용한다. 하위 답글이 있으면 부모 댓글의 수정을 거부하고, 삭제 시 답글과 삭제 표시를 유지한다. [댓글 작성 요청 객체](https://github.com/louie-kury/KGB-comment-service/blob/f84232f360ab73e38bffc59ccf68f73a61907121/src/main/java/com/louiekury/comment/adapter/in/web/vo/CreateCommentRequestVo.java) · [PRD COM-01](../prd.md#67-커뮤니티--com)
+
+### `GET /comment-service/api/posts/{postUuid}/comments`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/posts/{postId}/comments` | `GET /api/posts/{postId}/comments` | 공개 | `page,size` 최상위만 | `Page<Comment>` / 200 | 404 NOT_FOUND |
+| `GET /comment-service/api/posts/{postUuid}/comments` | `GET /api/posts/{postUuid}/comments` | 공개 설계 · 개발 Gateway는 로그인 | `page,size` 최상위만 | `Page<Comment>` / 200 | 404 NOT_FOUND |
 
-요청 예시:
+비회원 요청 예시 (제품 명세):
 
 ```http
-GET /board-service/api/posts/post_01/comments?page=0&size=20 HTTP/1.1
+GET /comment-service/api/posts/550e8400-e29b-41d4-a716-446655440001/comments?page=0&size=20 HTTP/1.1
 ```
 
 응답 예시 (`200`):
@@ -337,16 +387,16 @@ GET /board-service/api/posts/post_01/comments?page=0&size=20 HTTP/1.1
 }
 ```
 
-### `GET /board-service/api/comments/{commentId}/replies`
+### `GET /comment-service/api/comments/{commentUuid}/replies`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/comments/{commentId}/replies` | `GET /api/comments/{commentId}/replies` | 필수 | `page,size` 직계 답글 | `Page<Comment>` / 200 | 404 NOT_FOUND |
+| `GET /comment-service/api/comments/{commentUuid}/replies` | `GET /api/comments/{commentUuid}/replies` | 필수 | `page,size` 직계 답글 | `Page<Comment>` / 200 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-GET /board-service/api/comments/comment_01/replies?page=0&size=20 HTTP/1.1
+GET /comment-service/api/comments/cc000000-0000-4000-8000-000000000001/replies?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -365,16 +415,18 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /board-service/api/posts/{postId}/comments`
+### `POST /comment-service/api/posts/{postUuid}/comments`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `POST /board-service/api/posts/{postId}/comments` | `POST /api/posts/{postId}/comments` | 필수 | JSON `content:string,parentCommentId?:string` | `Comment` / 201 | 400 INVALID_PARENT, 409 COMMENT_DEPTH_EXCEEDED, 404 NOT_FOUND |
+| `POST /comment-service/api/posts/{postUuid}/comments` | `POST /api/posts/{postUuid}/comments` | 필수 | JSON `content:string,parentCommentUuid?:UUID 문자열` | `Comment` / 201 | 400 INVALID_PARENT, 409 COMMENT_DEPTH_EXCEEDED, 404 NOT_FOUND |
+
+아래는 최상위 댓글의 예시다. 이 댓글에 답글을 쓸 때는 같은 글 경로에 `{"content":"답글입니다","parentCommentUuid":"cc000000-0000-4000-8000-000000000001"}`을 보낸다. 성공 응답은 새 `commentUuid`, 지정한 `parentCommentUuid`와 `depth: 2`를 반환한다. 부모가 다른 글에 있으면 `400 INVALID_PARENT`, 이미 4단계면 `409 COMMENT_DEPTH_EXCEEDED`다.
 
 요청 예시:
 
 ```http
-POST /board-service/api/posts/post_01/comments HTTP/1.1
+POST /comment-service/api/posts/550e8400-e29b-41d4-a716-446655440001/comments HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
@@ -389,12 +441,12 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "commentId": "comment_01",
-    "postId": "post_01",
-    "parentCommentId": null,
+    "commentUuid": "cc000000-0000-4000-8000-000000000001",
+    "postUuid": "550e8400-e29b-41d4-a716-446655440001",
+    "parentCommentUuid": null,
     "depth": 1,
     "author": {
-      "memberId": "member_01",
+      "memberUuid": "ae000000-0000-4000-8000-000000000001",
       "nickname": "루이집사",
       "profileMedia": null
     },
@@ -409,16 +461,16 @@ Content-Type: application/json
 }
 ```
 
-### `PATCH /board-service/api/comments/{commentId}`
+### `PATCH /comment-service/api/comments/{commentUuid}`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `PATCH /board-service/api/comments/{commentId}` | `PATCH /api/comments/{commentId}` | 필수·작성자 | JSON `content:string` | `Comment` / 200 | 404 NOT_FOUND, 409 COMMENT_HAS_REPLIES |
+| `PATCH /comment-service/api/comments/{commentUuid}` | `PATCH /api/comments/{commentUuid}` | 필수·작성자 | JSON `content:string` | `Comment` / 200 | 404 NOT_FOUND, 409 COMMENT_HAS_REPLIES |
 
 요청 예시:
 
 ```http
-PATCH /board-service/api/comments/comment_01 HTTP/1.1
+PATCH /comment-service/api/comments/cc000000-0000-4000-8000-000000000001 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Content-Type: application/json
 
@@ -432,88 +484,92 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "commentId": "comment_01",
-    "postId": "post_01",
-    "parentCommentId": null,
+    "commentUuid": "cc000000-0000-4000-8000-000000000001",
+    "postUuid": "550e8400-e29b-41d4-a716-446655440001",
+    "parentCommentUuid": null,
     "depth": 1,
     "author": {
-      "memberId": "member_01",
+      "memberUuid": "ae000000-0000-4000-8000-000000000001",
       "nickname": "루이집사",
       "profileMedia": null
     },
-    "content": "안녕하세요",
+    "content": "수정한 댓글",
     "deleted": false,
     "likeCount": 0,
     "replyCount": 0,
     "likedByMe": false,
     "createdAt": "2026-11-19T10:00:00+09:00",
-    "updatedAt": null
+    "updatedAt": "2026-11-19T10:05:00+09:00"
   }
 }
 ```
 
-### `DELETE /board-service/api/comments/{commentId}`
+### `DELETE /comment-service/api/comments/{commentUuid}`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `DELETE /board-service/api/comments/{commentId}` | `DELETE /api/comments/{commentId}` | 필수·작성자 | 경로 commentId | 본문 없음 / 204 | 404 NOT_FOUND |
+| `DELETE /comment-service/api/comments/{commentUuid}` | `DELETE /api/comments/{commentUuid}` | 필수·작성자 | 경로 commentUuid | 본문 없음 / 204 | 404 NOT_FOUND |
 
 요청 예시:
 
 ```http
-DELETE /board-service/api/comments/comment_01 HTTP/1.1
+DELETE /comment-service/api/comments/cc000000-0000-4000-8000-000000000001 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `204`, 본문 없음.
 
-### `PUT /board-service/api/comments/{commentId}/like`
+### `PUT /comment-service/api/comments/{commentUuid}/like`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `PUT /board-service/api/comments/{commentId}/like` | `PUT /api/comments/{commentId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
+| `PUT /comment-service/api/comments/{commentUuid}/like` | `PUT /api/comments/{commentUuid}/like` | 필수 | `Idempotency-Key` 헤더, 본문 없음 | `ReactionAccepted` / 202 | 400 VALIDATION_ERROR, 401 UNAUTHORIZED, 404 NOT_FOUND, 503 SERVICE_UNAVAILABLE |
 
 요청 예시:
 
 ```http
-PUT /board-service/api/comments/comment_01/like HTTP/1.1
+PUT /comment-service/api/comments/cc000000-0000-4000-8000-000000000001/like HTTP/1.1
 Authorization: Bearer <액세스 토큰>
+Idempotency-Key: 90103d91-8ca2-42dd-a142-33ed710ea352
 ```
 
-응답 예시 (`200`):
+응답 예시 (`202`):
 
 ```json
 {
   "data": {
-    "liked": true,
-    "likeCount": 1
+    "requestUuid": "90103d91-8ca2-42dd-a142-33ed710ea352",
+    "requestedLiked": true
   }
 }
 ```
 
-### `DELETE /board-service/api/comments/{commentId}/like`
+### `DELETE /comment-service/api/comments/{commentUuid}/like`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `DELETE /board-service/api/comments/{commentId}/like` | `DELETE /api/comments/{commentId}/like` | 필수 | 본문 없음 | `Reaction` / 200 | 404 NOT_FOUND |
+| `DELETE /comment-service/api/comments/{commentUuid}/like` | `DELETE /api/comments/{commentUuid}/like` | 필수 | `Idempotency-Key` 헤더, 본문 없음 | `ReactionAccepted` / 202 | 400 VALIDATION_ERROR, 401 UNAUTHORIZED, 404 NOT_FOUND, 503 SERVICE_UNAVAILABLE |
 
 요청 예시:
 
 ```http
-DELETE /board-service/api/comments/comment_01/like HTTP/1.1
+DELETE /comment-service/api/comments/cc000000-0000-4000-8000-000000000001/like HTTP/1.1
 Authorization: Bearer <액세스 토큰>
+Idempotency-Key: 90103d91-8ca2-42dd-a142-33ed710ea353
 ```
 
-응답 예시 (`200`):
+응답 예시 (`202`):
 
 ```json
 {
   "data": {
-    "liked": false,
-    "likeCount": 0
+    "requestUuid": "90103d91-8ca2-42dd-a142-33ed710ea353",
+    "requestedLiked": false
   }
 }
 ```
+
+## 신고·프로필 API
 
 ### `GET /moderation-service/api/report-reasons`
 
@@ -557,7 +613,7 @@ Content-Type: application/json
 
 {
   "targetType": "POST",
-  "targetId": "post_01",
+  "targetId": "550e8400-e29b-41d4-a716-446655440001",
   "reasonCode": "ABUSE",
   "content": "신고 내용"
 }
@@ -595,7 +651,7 @@ Authorization: Bearer <액세스 토큰>
     "content": [{
       "reportId": "550e8400-e29b-41d4-a716-446655440002",
       "targetType": "POST",
-      "targetId": "post_01",
+      "targetId": "550e8400-e29b-41d4-a716-446655440001",
       "targetDeleted": false,
       "contextPostId": null,
       "reasonCode": "ABUSE",
@@ -622,7 +678,7 @@ Authorization: Bearer <액세스 토큰>
 요청 예시:
 
 ```http
-GET /member-service/api/members/member_02/profile HTTP/1.1
+GET /member-service/api/members/ae000000-0000-4000-8000-000000000002/profile HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -631,7 +687,7 @@ Authorization: Bearer <액세스 토큰>
 ```json
 {
   "data": {
-    "memberId": "member_02",
+    "memberId": "ae000000-0000-4000-8000-000000000002",
     "nickname": "루이집사",
     "profileMedia": null
   }
@@ -641,30 +697,59 @@ Authorization: Bearer <액세스 토큰>
 
 ## 처리 규칙
 
+### 첨부 저장과 재시도 제안
+
+PRD와 ADR은 파일 연결을 끝낸 글만 공개하고, 실패 시 임시 글·파일을 보관해 재시도할 수 있어야 한다고 정한다. 기존 게시글 상세는 비공개 작업의 상태를 알려줄 수 없다. 아래는 기존 업로드·글 작성 API에 작성자용 작업 조회 1개를 추가하는 **검토안**이다. 공개 API 목록의 Board 9개에는 이 후보를 포함하지 않았다. [미디어 ADR](../adr/2026-11-26-media-service-boundary.md) · [미디어 API](media.md#엔드포인트)
+
+| 단계 | 제안하는 요청과 결과 |
+| --- | --- |
+| 파일 업로드 | 저장을 누르면 파일별로 `POST /media-service/api/media`에 `file`, `usage=POST_ATTACHMENT`를 보낸다. 파일별 `Idempotency-Key`를 제안한다. 응답 유실 후 같은 키·같은 파일을 보내면 기존 `mediaId`를 반환하고, 같은 키에 다른 파일이면 409다. 성공을 확인한 파일은 다시 전송하지 않는다. |
+| 글 저장·공개 | `POST /board-service/api/posts`에 글 단위 `Idempotency-Key`와 사용자가 정한 순서의 `mediaUuids`를 보낸다. Board가 비공개 글을 저장하고 Media에서 본인 업로드·완료·유형·개수·단일 사용처를 확인해 모두 연결한 후 `201 PostDetail`을 반환한다. 부분 성공한 글은 공개 목록·상세에 노출하지 않는다. |
+| 상태 조회 | 작성자 전용 `GET /board-service/api/post-save-operations/{operationUuid}`를 제안한다. 클라이언트가 생성한 글 단위 키를 `operationUuid`로 사용해 첫 POST 응답이 유실돼도 조회할 수 있다. 조회 성공은 200이며 `data.status`는 `PROCESSING`(대기), `RETRYABLE`(같은 입력 재시도), `FAILED`(오류 코드 확인 후 입력 수정·새 작업), `PUBLISHED`(완료) 중 하나다. 실패에는 `data.errorCode`, 완료에는 `data.postUuid`를 반환한다. 비로그인은 401, 타인·부재·만료 작업은 404다. |
+| 응답 유실·연결 실패 | 처리 중인 POST는 202와 작업 조회 `Location`·`Retry-After`를 반환한다. 진행 중에는 GET으로 확인한다. 재시도 가능한 실패나 응답 유실 시 같은 키·입력으로 POST하면 기존 작업을 재개하거나 이미 공개된 같은 글을 반환한다. 같은 키에 다른 입력은 `409 IDEMPOTENCY_CONFLICT`다. 마지막 작성·재시도 후 24시간이 지난 임시 작업은 진행·연결 상태를 확인한 뒤 정리한다. 작업 조회·중복 방지 기록은 적어도 이 복구 기간 동안 유지한다. |
+| 첨부 교체·제거 | `PATCH /board-service/api/posts/{postUuid}`의 `mediaUuids` 생략은 유지, 빈 배열은 모두 제거, 배열은 최종 표시 순서를 뜻한다. 변경이 완료될 때까지 기존 글·첨부를 계속 제공하고, 결과가 불명확하면 기존 연결과 새 파일을 보호한다. |
+
+### 서비스 간 필요한 계약
+
+| 호출 방향 | 필요한 입력·결과와 남은 결정 |
+| --- | --- |
+| Media → Board | 파일 조회 때마다 Media가 연결된 글 UUID와 요청자의 인증 문맥(비회원 포함)을 보내고 Board가 현재 공개·삭제·숨김 상태로 접근을 판정한다. 내부 HTTP 계약 예시는 `GET /internal/posts/{postUuid}/access`다. 허용 시에만 파일을 제공하고, 권한 거절·부재와 Board 확인 장애를 구분한다. 내부 경로와 서비스 인증 방식은 제안 단계다. |
+| Comment → Board | 댓글·답글을 읽거나 변경할 때 원글에 접근할 수 있는지 확인한다. 최상위 댓글 작성 시에는 알림에 필요한 원글 작성자 UUID도 얻는다. 공개 글 상세 계약을 재사용하거나 전용 내부 조회를 정한다. 원글이 삭제·숨김이면 댓글에도 접근할 수 없고, Board 장애는 빈 댓글 목록으로 처리하지 않는다. |
+| Moderation → Comment | 댓글·답글 신고 입력에는 대상 댓글 UUID만 있다. 댓글 목록을 순회하지 않고 해당 댓글의 원글 UUID·작성자 UUID·접근 가능 여부를 확인할 조회 계약이 필요하다. 서비스 인증과 신고자의 접근 문맥을 사용하는 `GET /internal/comments/{commentUuid}/context`를 제안한다. 타인에게 공개할 수 없는 원본을 반환하지 않고, 원본 부재·접근 거절과 확인 장애를 구분한다. 게시글·작성자 신고는 Board가 가진 원글과 작성자 관계를 확인한다. [PRD COM-02](../prd.md#67-커뮤니티--com) |
+| Board → Media | 비공개 글과 업로드 파일을 글 단위 작업 UUID로 연결한다. 같은 작업의 재호출은 같은 글·파일 연결 결과를 반환해야 한다. 연결 결과 확인, 교체 확정, 만료 정리 요청의 내부 전송 계약은 아직 미정이다. |
+
+### 댓글 수와 삭제 표시 제안
+
+게시글의 `commentCount`는 표시 가능한 실제 댓글·답글 수, 댓글의 `replyCount`는 답글 목록에서 펼칠 수 있는 직계 항목 수로 정의하는 안이다. 삭제됐지만 살아 있는 자손을 연결하는 자리 표시는 `commentCount`에서 빼고 직계 목록의 `replyCount`와 페이지 항목 수에는 포함한다. 마지막 자손도 삭제되면 빈 자리 표시는 상위로 올라가며 제거한다. 예를 들어 부모 한 개와 답글 한 개에서 부모만 삭제하면 게시글 댓글 수는 1이고, 부모 자리 표시의 답글 수도 1이다. Comment가 집계의 기준이며 Board에서 목록·상세에 반영하는 방식은 별도로 합의한다.
+
+같은 부모의 댓글·답글 페이지는 `createdAt` 오름차순, 동률이면 `commentUuid` 오름차순으로 정렬하는 안이다. 조회 중 등록·삭제가 발생하면 다음 조회의 수와 목록이 달라질 수 있다. 삭제 자리 표시는 `deleted: true`, `author: null`, `content: null`로 반환하고 기존 답글을 조회할 수 있게 한다.
+
+### 공통 처리 규칙
+
 - 공개 게시글의 목록·상세·미디어·최상위 댓글은 비회원 열람이 가능하다. 글쓰기·좋아요·답글 조회·신고는 인증이 필요하다. 프런트의 로그인 안내와 서버의 401 검사를 함께 적용한다.
 - 게시글 저장 시 파일 업로드와 첨부 연결이 모두 완료된 뒤에만 공개한다. 실패하면 임시 글과 업로드된 파일을 보관하고 재시도를 안내한다. 마지막 작성·재시도 후 24시간이 지나면 커뮤니티 서비스가 진행 여부를 확인하고 미디어 서비스에 정리를 요청한다. 파일 표시 순서는 사용자가 선택한 순서를 유지한다.
-- 커뮤니티 서비스는 사용자 key와 작업 ID로 저장 단계를 관리한다. 같은 작업의 재시도는 같은 ID를 사용해 실제 결과를 확인하고 중복 게시글을 방지한다. 저장 결과가 불명확하면 첨부를 보호한다. 여러 파일을 식별하는 재시도 계약과 보관 중 사용자 재접근 방법은 구현 전 구체화한다.
-- 공개 Author에는 닉네임·프로필만 담고 이메일·전화번호·로그인 ID를 노출하지 않는다. 사용자 프로필 단독 조회의 비회원 허용 여부는 D08에서 정하며 현재 경로는 로그인 설계안이다.
-- parentCommentId가 없으면 depth=1이다. 부모와 같은 postId인지 확인하고 부모 depth+1이 4를 넘으면 거절한다. 대댓글 조회에서도 원본 게시글의 공개·삭제 상태를 확인한다.
+- 커뮤니티 서비스는 사용자 UUID와 작업 UUID로 저장 단계를 관리한다. 같은 작업의 재시도는 같은 UUID를 사용해 실제 결과를 확인하고 중복 게시글을 방지한다. 저장 결과가 불명확하면 첨부를 보호한다. 여러 파일을 식별하는 재시도 계약과 보관 중 사용자 재접근 방법은 구현 전 구체화한다.
+- 공개 `Author`에는 프로필·작성자 신고를 연결하는 공개 회원 식별자 `memberUuid`, 닉네임, 프로필 이미지를 담는다. 이메일·전화번호·로그인 ID는 노출하지 않는다. 사용자 프로필 단독 조회의 비회원 허용 여부는 D08에서 정하며 현재 경로는 로그인 설계안이다.
+- parentCommentUuid가 없으면 depth=1이다. 부모와 같은 postUuid인지 확인하고 부모 depth+1이 4를 넘으면 거절한다. 대댓글 조회에서도 원본 게시글의 공개·삭제 상태를 확인한다.
 - 하위 답글의 존재 검사와 댓글 수정은 경쟁 요청에서도 일관되게 처리한다. 하위 답글이 있으면 수정 불가다. 삭제 댓글 중 답글이 남은 노드는 자리 표시를 유지하고, 답글이 없는 노드는 목록에서 숨긴다. 깊이와 부모 관계를 임의로 재배치하지 않는다.
 - 게시글·댓글의 삭제·숨김은 직접 URL 접근과 관련 첨부에 반영한다. 삭제·숨김 글에 신규 댓글과 반응을 추가할 수 없다. 작성자만 수정·삭제한다.
-- 좋아요 PUT/DELETE는 목표 상태를 지정한다. 중복·동시 요청으로 동일 반응이나 수가 증가하지 않으며 응답 카운트는 반영 결과와 일치한다.
-- 게시글 PATCH의 mediaIds는 최종 첨부 목록이다. 생략하면 유지, 빈 배열이면 전부 제거다. 저장 실패 시 기존 첨부를 보존한다.
+- 좋아요 PUT/DELETE는 Kafka에 목표 상태를 접수하면 202를 반환한다. 사용자별 관계와 합계는 배치에서 함께 갱신하고, 같은 이벤트를 재처리해도 결과가 중복되지 않는다. 게시글 조회수도 배치 반영값을 제공한다. [Kafka 배치 계약](board-comment.md#kafka-배치-계약)
+- 게시글 PATCH의 mediaUuids는 최종 첨부 목록이다. 생략하면 유지, 빈 배열이면 전부 제거다. 저장 실패 시 기존 첨부를 보존한다.
 - 댓글 생성 성공과 연결된 알림 이벤트를 유실 없이 전달하고 재시도 시 중복 알림을 만들지 않는다. 대댓글은 직접 답글 대상 댓글 작성자에게 알린다. 자기 댓글·자기 대댓글 세부는 [알림 명세](notifications.md)를 따른다.
-- ReportWrite의 targetType은 POST, COMMENT, MEMBER 설계안이며 대댓글도 COMMENT다. MEMBER는 게시글 작성자 신고를 뜻하며 접근 가능한 게시글 ID를 `contextPostId`로 함께 제출하는 안을 적용한다. 서버는 그 게시글 작성자가 targetId와 일치하는지 검증한다. 신고자는 인증 주체에서 결정한다.
+- ReportWrite의 targetType은 POST, COMMENT, MEMBER 설계안이며 대댓글도 COMMENT다. MEMBER는 게시글 작성자 신고를 뜻하며 접근 가능한 게시글 UUID를 `contextPostId`로 함께 제출하는 안을 적용한다. 서버는 그 게시글 작성자가 targetId와 일치하는지 검증한다. 신고자는 인증 주체에서 결정한다.
 - 신고 사유 코드는 `ABUSE`(욕설·비방), `SEXUAL_CONTENT`(음란물), `SPAM`(광고·도배), `PERSONAL_INFORMATION`(개인정보 노출), `OTHER`(기타)다. 사용 불가 사유는 400 `INVALID_REPORT_REASON`으로 거부하고 프런트가 최신 사유를 재조회해 재선택을 안내한다.
 - 신고 사유는 하나를 선택하고 상세 내용은 필수이며 최대 2,000자다. 공백만 있는 내용은 빈 값으로 거부한다. 초기 사유는 욕설·비방, 음란물, 광고·도배, 개인정보 노출, 기타다. 사용 중지한 사유는 새 신고에서 선택할 수 없고 기존 신고 내역에는 유지한다.
 - 본인의 게시글·댓글·계정은 신고할 수 없다. 게시글·댓글은 신고자별 같은 대상을 한 번만 신고하며, 회원은 신고자·대상 회원·게시글 조합을 기준으로 중복을 제한한다. 동시 요청도 같은 기준을 지켜야 한다. 현재 SQL에는 이를 보장하는 제약과 회원 신고의 게시글 맥락 저장 구조가 없으므로 구현 설계에서 보완한다.
 - 신고 생성에는 공통 Idempotency-Key 제안을 적용한다. 같은 제출 재시도는 같은 접수 결과를 반환한다. 접수 후 신고자가 내용을 수정하거나 취소할 수 없다. 신고자와 운영 처리 내용을 공개 프로필·댓글에 노출하지 않는다.
 - 신고 상태는 `RECEIVED`(접수) → `IN_REVIEW`(검토 중) → `COMPLETED`(처리 완료)다. 운영자는 처리 결과를 조치함 또는 조치하지 않음으로 기록하고 메모를 선택적으로 남긴다. 신고자에게는 검토 완료만 알리고 조치 여부와 운영 메모는 공개하지 않는다. 접수 직후에는 화면에 접수 완료를 표시한다. 결과 저장과 완료 알림 전달 구조는 구현 설계에서 정한다.
 - 신고자는 본인 내역에서 대상·사유·작성 내용·접수일·처리 상태를 조회할 수 있다. 페이지 크기는 기본 10개, 최대 50개다. `status`와 `targetType`은 선택 필터이며 함께 사용할 수 있다. 생략하면 전체 상태·유형을 조회하고 유효하지 않으면 400 `VALIDATION_ERROR`다. 접수일 내림차순, 동시각은 `reportId` 내림차순으로 정렬한다. 조회 모델 동기화는 구현 설계에서 정한다.
-- `targetDeleted`는 삭제된 사실을 확인한 경우에만 true다. 회원 신고는 `contextPostId`를 반환하고 게시글·댓글 신고는 null이다. 관련 게시글 ID를 유지하되 이동 시 현재 접근 권한과 삭제·숨김 상태를 확인하고 삭제되었거나 접근할 수 없음을 안내한다.
+- `targetDeleted`는 삭제된 사실을 확인한 경우에만 true다. 회원 신고는 `contextPostId`를 반환하고 게시글·댓글 신고는 null이다. 관련 게시글 UUID를 유지하되 이동 시 현재 접근 권한과 삭제·숨김 상태를 확인하고 삭제되었거나 접근할 수 없음을 안내한다.
 - 신고된 게시글·댓글이 삭제돼도 신고 내역을 유지하고 삭제된 대상임을 표시한다. 소프트 삭제로 저장된 내용은 운영자만 확인한다. 신고 접수 당시 콘텐츠의 별도 사본은 보관하지 않으며, 수정 후에는 현재 저장된 내용으로 검토한다.
 - 신고 접수만으로 콘텐츠를 자동으로 숨기지 않는다. 운영자가 숨김 처리한 경우 기존 숨김 정책에 따라 일반 사용자의 본문·댓글·첨부 접근을 차단한다.
 
 ## 구현 전 확인
 
-- D08 — 게시글/댓글 길이·필수값, 신고 본문 길이 측정과 앞뒤 공백 저장, 프로필 공개 범위와 팔로우 목록의 비회원 접근.
+- D08 — 제목·본문·댓글의 길이 측정과 공백 처리 기준을 정한다. 현재 ERD의 게시글 제목은 `VARCHAR(200)`, 댓글 본문은 `VARCHAR(2000)`이므로 입력 계약은 저장 가능한 범위 안에서 정해야 한다. 신고 본문의 길이·공백, 프로필 공개 범위와 팔로우 목록의 비회원 접근도 남아 있다.
 - D18 — 단일 사유·중복 신고 방지, 회원 신고의 게시글 맥락, 처리 결과·완료 알림과 신고 내역을 위한 저장·조회 구조를 확정 SQL과 대조해 보완한다.
 - D15 — 이벤트 ID 발급, 원본·조회 모델 동기화, SSE 인증 만료 감지·연결 유지 설정과 읽음 경합의 세부 처리.
 - D18·D19 — 작성자 UUID 타입 정합성, 부모/깊이·삭제 표시, 미디어 연결과 제한 설정.
