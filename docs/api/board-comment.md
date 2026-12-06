@@ -8,7 +8,7 @@
 
 ## Board
 
-Gateway 기본 경로는 `/board-service/api`다.
+Gateway 기본 경로는 `/board-service/api`다. 현재 게시글 생성 요청의 필수 필드는 `boardUuid`, `title`, `content`다. 목록은 `boardUuid`로 조회하고 상세·수정·삭제는 경로에 `postUuid`를 사용한다. 아래 표의 카테고리 입력·필터·응답은 후속 기능이다.
 
 | 메서드 | 경로 | 권한 | 요청과 성공 결과 |
 | --- | --- | --- | --- |

@@ -34,8 +34,8 @@ API별 체크박스, 필드 타입·필수 여부, 전체 HTTP 요청과 JSON �
 | 메서드·경로 | 상태 | 화면 요청 | 목표 응답 | 코드에서 확인한 동작 | 남은 작업 |
 | --- | --- | --- | --- | --- | --- |
 | `GET /boards` | 완료 | 공개. 쿼리·본문 없음 | 200 · `[{boardUuid, name}]` | `boardUuid`·이름만 반환 | — |
-| `GET /posts` | 수정 | `boardUuid`, 선택 `categoryUuid`·`q`(내용/작성자)·`authorUuid`, 페이지. 전체 카테고리는 `categoryUuid` 생략 | 200 · `Page<게시글 카드>`, 필터 적용 후 `totalElements`. 검색 결과 없음은 빈 페이지 | `boardUuid`·`categoryUuid`로 필터링, 최신순 페이지 | `q`·`authorUuid` 검색/필터, 본문 미리보기·집계·개인 상태 추가 |
-| `POST /posts` | 수정 | 로그인, `Idempotency-Key`. `boardUuid`, `categoryUuid`, `content`(1,000자 이내), 선택 `draftUuid`. `title` 정책 충돌² | 201 · `postUuid`를 포함한 발행 글 상세. 같은 초안 재발행 시 같은 글을 식별 | 작성자 인증, UUID FK로 글 저장, 201 | `draftUuid` 발행 재시도의 중복 방지, 본문 1,000자 검증. 제목 필수 정책은 DB와 조율 |
+| `GET /posts` | 수정 | `boardUuid`, 선택 `categoryUuid`·`q`(내용/작성자)·`authorUuid`, 페이지. 전체 카테고리는 `categoryUuid` 생략 | 200 · `Page<게시글 카드>`, 필터 적용 후 `totalElements`. 검색 결과 없음은 빈 페이지 | `boardUuid`로 해당 게시판의 글을 최신순 조회 | 카테고리 필터는 보류. `q`·`authorUuid` 검색/필터, 본문 미리보기·집계·개인 상태 추가 |
+| `POST /posts` | 수정 | 로그인, `Idempotency-Key`. `boardUuid`, `categoryUuid`, `content`(1,000자 이내), 선택 `draftUuid`. `title` 정책 충돌² | 201 · `postUuid`를 포함한 발행 글 상세. 같은 초안 재발행 시 같은 글을 식별 | 인증된 작성자의 `boardUuid`·`title`·`content`로 글 저장, 201. 카테고리는 입력받지 않음 | `draftUuid` 발행 재시도의 중복 방지, 본문 1,000자 검증. 제목 필수 정책은 DB와 조율 |
 | `PATCH /posts/{postUuid}` | 수정 | 작성자·권한 있는 병원관리자. `categoryUuid`·`content` 중 변경값, 관리자 선택 `editReason`(30자 이내) | 200 · `postUuid`, 반영한 카테고리·본문, `updatedAt`. 빈 수정은 400 | `postUuid` 검증 후 작성자가 제목·본문 수정 | `categoryUuid` 변경, 병원관리자 권한·수정 사유 기록 |
 | `DELETE /posts/{postUuid}` | 수정 | 작성자·권한 있는 병원관리자. 본문 없음 | 204 · 본문 없음. 공개 목록과 상세에서 제외 | 게시글·작성자 UUID 검증, 소프트 삭제, 204 | 소속 병원관리자 삭제 권한 반영 |
 | `GET /boards/{boardUuid}/categories` | 신규 | 공개. 경로 `boardUuid` | 200 · `[{categoryUuid, name}]`. ‘전체’는 화면 필터 | — | 초기 단일 게시판은 존재 확인 후 공통 카테고리 반환. 유효한 `categoryUuid` 제공 |
@@ -98,7 +98,7 @@ API별 체크박스, 필드 타입·필수 여부, 전체 HTTP 요청과 JSON �
 
 | 대상 | 파일에서 확인한 상태 | 반영할 작업 |
 | --- | --- | --- |
-| 신규 DB와 Board 코드 | `mysql/init/01_write.sql`의 `post.board_uuid`·`category_uuid`와 두 좋아요 테이블의 대상 FK는 이미 UUID다. 로컬 Board 엔티티와 SQL은 UUID 컬럼을 사용하고 닉네임은 `member_nickname.member_uuid`로 연결한다. | UUID 호환 서비스와 DB를 함께 배포한다. |
+| 신규 DB와 Board 코드 | `mysql/init/01_write.sql`의 `post.board_uuid`·`category_uuid`와 두 좋아요 테이블의 대상 FK는 이미 UUID다. Board는 `post.board_uuid`와 `member_nickname.member_uuid`를 사용한다. 새 글의 `category_uuid`는 NULL이며 기존 값과 FK는 보존한다. | 기존 UUID 스키마에서 `post.category_uuid`가 `NOT NULL`이면 Board 배포 전에 `ALTER TABLE svc_community.post MODIFY COLUMN category_uuid CHAR(36) NULL;`을 적용한다. |
 | 기존 DB 전환 | `mysql/migrations/community_uuid_references.sql`은 숫자 FK가 있는 `post`, `post_comment`, `post_like`, `comment_like`를 전환한다. Compose는 `mysql/init`만 초기화 경로에 마운트한다. | 기존 볼륨의 실제 컬럼·제약·적용 이력을 확인한다. 구형 스키마에서 쓰기 중지·백필·검증·호환 코드 전환을 조율한다. 기존 FK 이름과 `reaction_request` 유무도 확인한다. 마이그레이션은 기존 닉네임을 보존하고 종전 카테고리 시드 참조를 유효한 UUID로 바꾼다. |
 | 댓글과 원글 | 두 서비스가 공유하는 DB에 `fk_comment_post`와 `fk_comment_parent`가 실제 선언돼 있다. | 댓글은 `postUuid`·`parentCommentUuid`로 연결한다. FK로 확인되지 않는 글의 삭제·숨김·접근 권한과 부모의 동일 게시글 여부는 서비스에서 검증한다. |
 | Kafka 연결과 토픽 | DB Compose는 외부 리스너 `9092`와 내부 `kafka:9094`를 제공한다. `kafka/create-topics.sh`에는 커뮤니티 토픽이 없고 서비스 Compose의 Board·Comment에는 브로커 주소가 없다. | 두 앱에 Kafka 클라이언트와 외부 광고 주소에 맞는 bootstrap 설정(예: `SPRING_KAFKA_BOOTSTRAP_SERVERS=${DATA_SERVER_HOST}:9092`)을 연결한다. 게시글·댓글 좋아요와 게시글 열람을 처리할 토픽·키·컨슈머 그룹을 확정하고 생성 스크립트, 발행기, 배치 컨슈머에 반영한다. |

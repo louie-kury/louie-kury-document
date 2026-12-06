@@ -321,7 +321,7 @@ type EditLock = { expiresAt: Timestamp };
 
   **동작·검수** 공개 가능한 글에 조건을 모두 적용한 후 최신순으로 조회한다. 프로필 팝업의 작성 글 총수는 같은 필터의 totalElements다.
 
-  **로컬 구현** `boardUuid`·`categoryUuid`로 필터링, 최신순 페이지. 남은 작업은 `q`·`authorUuid` 검색/필터, 본문 미리보기·집계·개인 상태 추가.
+  **로컬 구현** `boardUuid`로 해당 게시판의 게시글을 최신순으로 조회한다. 카테고리 필터는 보류했다. 검색·작성자 필터, 본문 미리보기, 집계와 개인 상태는 후속 작업이다.
 
 - [ ] **글 작성·초안 발행** · 수정 필요 · `POST /board-service/api/posts`
 
@@ -387,7 +387,7 @@ type EditLock = { expiresAt: Timestamp };
 
   **동작·검수** 초안 소비와 글 생성을 함께 처리한다. 같은 키·입력으로 재시도하면 같은 발행 결과를 돌려준다. 같은 초안으로 두 번 발행해도 게시글 UUID는 하나다. 초안 없이 새 글을 작성할 때는 draftUuid를 생략한다.
 
-  **로컬 구현** 작성자 인증, UUID FK로 글 저장, 201. 남은 작업은 `draftUuid` 발행 재시도의 중복 방지, 본문 1,000자 검증. 제목 필수 정책은 DB와 조율.
+  **로컬 구현** `boardUuid`, `title`, `content`로 글을 생성하고 201을 반환한다. 작성자는 인증 헤더로 식별한다. 카테고리는 입력받지 않으며 DB에 NULL로 저장한다. 초안 발행의 중복 방지와 본문 1,000자 검증은 후속 작업이다.
 
 - [ ] **게시글 수정** · 수정 필요 · `PATCH /board-service/api/posts/{postUuid}`
 

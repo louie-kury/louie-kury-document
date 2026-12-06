@@ -10,7 +10,7 @@ Board·Comment 설계에서 연관 대상을 식별하는 키는 대상의 고�
 | 관계 | 신규 배포 DDL의 참조 컬럼 | 참조 대상 |
 | --- | --- | --- |
 | 게시글의 게시판 | `post.board_uuid` | `board.uuid` |
-| 게시글의 카테고리 | `post.category_uuid` | `category.uuid` |
+| 게시글의 카테고리 | `post.category_uuid` (선택) | `category.uuid` |
 | 댓글의 원글 | `post_comment.post_uuid` | Board의 `post.uuid` |
 | 답글의 부모 댓글 | `post_comment.parent_comment_uuid` | `post_comment.uuid` (최상위 댓글이면 NULL) |
 | 게시글 좋아요의 대상 | `post_like.post_uuid` | `post.uuid` |
@@ -98,7 +98,7 @@ erDiagram
         DATETIME created_at
     }
     board ||--o{ post : "board_uuid"
-    category ||--o{ post : "category_uuid"
+    category |o--o{ post : "category_uuid"
     post_comment o|--o{ post_comment : "parent_comment_uuid"
     post ||--o{ post_comment : "post_uuid"
     post_comment ||--o{ comment_like : "comment_uuid"
@@ -239,7 +239,7 @@ community 트랜잭셔널 아웃박스
 | `id` | `BIGINT` | NOT NULL | — | AUTO_INCREMENT |
 | `uuid` | `CHAR(36)` | NOT NULL | — | — |
 | `board_uuid` | `CHAR(36)` | NOT NULL | — | — |
-| `category_uuid` | `CHAR(36)` | NOT NULL | — | — |
+| `category_uuid` | `CHAR(36)` | NULL | `NULL` | 카테고리를 지정하지 않은 게시글 |
 | `creation_snapshot` | `JSON` | NULL | `NULL` | 작성 당시 제목·본문·카테고리명 |
 | `author_uuid` | `CHAR(36)` | NOT NULL | — | — |
 | `author_profile` | `JSON` | NULL | — | — |
