@@ -6,29 +6,29 @@
 
 ## 요청·응답 모델
 
-- 모든 `memberId`는 외부 표현이 문자열이다. 인증된 요청자의 식별자는 액세스 토큰에서 읽는다.
-- `FollowStatus`는 `{memberId:string, following:boolean}`이다. `following`은 요청자가 해당 사용자를 현재 팔로우하는지 나타낸다.
-- `FollowCounts`는 `{memberId:string, followerCount:integer, followingCount:integer}`이다. 수는 0 이상이다.
-- `FollowMember`는 `{memberId:string, nickname:string, following:boolean}`이다. 목록에 표시할 프로필 정보는 닉네임만 제안하며 `following`은 요청자와 해당 목록 항목 사이의 상태다.
+- `memberUuid`는 회원의 UUID 문자열이다. 관계는 `follower_uuid`와 `following_uuid`로 조회한다. 인증된 요청자의 식별자는 액세스 토큰에서 읽는다.
+- `FollowStatus`는 `{memberUuid:UUID 문자열, following:boolean}`이다. `following`은 요청자가 해당 사용자를 현재 팔로우하는지 나타낸다.
+- `FollowCounts`는 `{memberUuid:UUID 문자열, followerCount:integer, followingCount:integer}`이다. 수는 0 이상이다.
+- `FollowMember`는 `{memberUuid:UUID 문자열, nickname:string, following:boolean}`이다. 목록에 표시할 프로필 정보는 닉네임만 제안하며 `following`은 요청자와 해당 목록 항목 사이의 상태다.
 - 목록 요청은 `page`, `size` 쿼리를 사용한다. 응답 `Page<FollowMember>`는 `{content:FollowMember[],page:integer,size:integer,totalElements:integer,totalPages:integer,hasNext:boolean}`이다. 기본값·허용 범위·정렬은 D08 미정이다.
 - 성공 모델은 `{"data":...}`, 오류는 `{"code":"...","message":"..."}`로 감싼다. 204는 본문이 없다.
 
 ## 엔드포인트
 
-`PUT`·`DELETE`의 `{memberId}`는 팔로우 **대상**이다. 목록 `GET`의 `{memberId}`는 팔로워·팔로잉 목록의 **소유자**다. 상태·수 조회의 `{memberId}`는 조회할 사용자다.
+`PUT`·`DELETE`의 `{memberUuid}`는 팔로우 **대상**이다. 목록 `GET`의 `{memberUuid}`는 팔로워·팔로잉 목록의 **소유자**다. 상태·수 조회의 `{memberUuid}`는 조회할 사용자다.
 
 목록·수 조회의 비회원 허용 여부는 D08 미정이다. 표의 로그인 표시는 검토할 잠정 인증안이며 비회원 공개 정책의 확정 근거로 사용하지 않는다. 변경과 본인 기준 상태 조회는 로그인한다.
 
-### `PUT /board-service/api/members/{memberId}/following`
+### `PUT /board-service/api/members/{memberUuid}/following`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `PUT /board-service/api/members/{memberId}/following` | `PUT /api/members/{memberId}/following` | 로그인 | 경로 `memberId`, 본문 없음 | 200 `FollowStatus` (`following:true`) | 400 `SELF_FOLLOW_NOT_ALLOWED`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 12행 |
+| `PUT /board-service/api/members/{memberUuid}/following` | `PUT /api/members/{memberUuid}/following` | 로그인 | 경로 `memberUuid`, 본문 없음 | 200 `FollowStatus` (`following:true`) | 400 `SELF_FOLLOW_NOT_ALLOWED`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 12행 |
 
 요청 예시:
 
 ```http
-PUT /board-service/api/members/member_02/following HTTP/1.1
+PUT /board-service/api/members/ae000000-0000-4000-8000-000000000002/following HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -37,37 +37,37 @@ Authorization: Bearer <액세스 토큰>
 ```json
 {
   "data": {
-    "memberId": "member_02",
+    "memberUuid": "ae000000-0000-4000-8000-000000000002",
     "following": true
   }
 }
 ```
 
-### `DELETE /board-service/api/members/{memberId}/following`
+### `DELETE /board-service/api/members/{memberUuid}/following`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `DELETE /board-service/api/members/{memberId}/following` | `DELETE /api/members/{memberId}/following` | 로그인 | 경로 `memberId`, 본문 없음 | 204 | 400 `SELF_FOLLOW_NOT_ALLOWED`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 13행 |
+| `DELETE /board-service/api/members/{memberUuid}/following` | `DELETE /api/members/{memberUuid}/following` | 로그인 | 경로 `memberUuid`, 본문 없음 | 204 | 400 `SELF_FOLLOW_NOT_ALLOWED`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 13행 |
 
 요청 예시:
 
 ```http
-DELETE /board-service/api/members/member_02/following HTTP/1.1
+DELETE /board-service/api/members/ae000000-0000-4000-8000-000000000002/following HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
 응답: `204`, 본문 없음.
 
-### `GET /board-service/api/members/{memberId}/followers`
+### `GET /board-service/api/members/{memberUuid}/followers`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/members/{memberId}/followers` | `GET /api/members/{memberId}/followers` | 로그인 잠정안 | 경로 `memberId`, 쿼리 `page`, `size` | 200 `Page<FollowMember>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 14행, D08 |
+| `GET /board-service/api/members/{memberUuid}/followers` | `GET /api/members/{memberUuid}/followers` | 로그인 잠정안 | 경로 `memberUuid`, 쿼리 `page`, `size` | 200 `Page<FollowMember>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 14행, D08 |
 
 요청 예시:
 
 ```http
-GET /board-service/api/members/member_02/followers?page=0&size=20 HTTP/1.1
+GET /board-service/api/members/ae000000-0000-4000-8000-000000000002/followers?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -86,16 +86,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /board-service/api/members/{memberId}/following`
+### `GET /board-service/api/members/{memberUuid}/following`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/members/{memberId}/following` | `GET /api/members/{memberId}/following` | 로그인 잠정안 | 경로 `memberId`, 쿼리 `page`, `size` | 200 `Page<FollowMember>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 15행, D08 |
+| `GET /board-service/api/members/{memberUuid}/following` | `GET /api/members/{memberUuid}/following` | 로그인 잠정안 | 경로 `memberUuid`, 쿼리 `page`, `size` | 200 `Page<FollowMember>` | 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 15행, D08 |
 
 요청 예시:
 
 ```http
-GET /board-service/api/members/member_02/following?page=0&size=20 HTTP/1.1
+GET /board-service/api/members/ae000000-0000-4000-8000-000000000002/following?page=0&size=20 HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -114,16 +114,16 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /board-service/api/members/{memberId}/follow-status`
+### `GET /board-service/api/members/{memberUuid}/follow-status`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/members/{memberId}/follow-status` | `GET /api/members/{memberId}/follow-status` | 로그인 | 경로 `memberId` | 200 `FollowStatus` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 16행 |
+| `GET /board-service/api/members/{memberUuid}/follow-status` | `GET /api/members/{memberUuid}/follow-status` | 로그인 | 경로 `memberUuid` | 200 `FollowStatus` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 16행 |
 
 요청 예시:
 
 ```http
-GET /board-service/api/members/member_02/follow-status HTTP/1.1
+GET /board-service/api/members/ae000000-0000-4000-8000-000000000002/follow-status HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -132,22 +132,22 @@ Authorization: Bearer <액세스 토큰>
 ```json
 {
   "data": {
-    "memberId": "member_02",
+    "memberUuid": "ae000000-0000-4000-8000-000000000002",
     "following": true
   }
 }
 ```
 
-### `GET /board-service/api/members/{memberId}/follow-counts`
+### `GET /board-service/api/members/{memberUuid}/follow-counts`
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 입력 | 성공 | 주요 오류 | 근거 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/members/{memberId}/follow-counts` | `GET /api/members/{memberId}/follow-counts` | 로그인 잠정안 | 경로 `memberId` | 200 `FollowCounts` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 17행, D08 |
+| `GET /board-service/api/members/{memberUuid}/follow-counts` | `GET /api/members/{memberUuid}/follow-counts` | 로그인 잠정안 | 경로 `memberUuid` | 200 `FollowCounts` | 401 `UNAUTHORIZED`, 404 `NOT_FOUND` | COM-03, 시트 17행, D08 |
 
 요청 예시:
 
 ```http
-GET /board-service/api/members/member_02/follow-counts HTTP/1.1
+GET /board-service/api/members/ae000000-0000-4000-8000-000000000002/follow-counts HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -156,7 +156,7 @@ Authorization: Bearer <액세스 토큰>
 ```json
 {
   "data": {
-    "memberId": "member_02",
+    "memberUuid": "ae000000-0000-4000-8000-000000000002",
     "followerCount": 1,
     "followingCount": 0
   }
