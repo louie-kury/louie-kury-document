@@ -1,6 +1,6 @@
 # 커뮤니티·신고
 
-화면 기준 Board 20개·Comment 9개의 요청, 권한, 성공 상태와 Kafka 배치 규칙은 [Board·Comment API 명세](board-comment.md)를 따른다. 이 문서는 기존 경로의 상세 예시·개발 브랜치 대조와 신고·프로필 계약을 담는다.
+화면 기준 Board 9개(게시글 7개·게시판 2개)와 Comment 9개의 요청, 권한, 성공 상태와 Kafka 배치 규칙은 [Board·Comment API 명세](board-comment.md)를 따른다. 이 문서는 기존 경로의 상세 예시·개발 브랜치 대조와 신고·프로필 계약을 담는다.
 
 **개발 기능별 API** — [Board](#board)는 게시판·게시글과 게시글 좋아요, [Comment](#comment)는 댓글·답글과 댓글 좋아요를 다룬다. 게시글·작성자·댓글 신고는 `moderation-service`, 작성자 프로필 조회는 `member-service`를 사용한다. [신고·프로필 API](#신고프로필-api) · [팔로우·팔로잉 명세](follow.md)
 
@@ -16,7 +16,7 @@
 | Board | `boardUuid:UUID 문자열`, `name:string` |
 | Category | `categoryUuid:UUID 문자열`, `name:string` |
 | PostWrite | `boardUuid:UUID 문자열`, `categoryUuid:UUID 문자열`, `title:string`, `content:string`, `mediaUuids?:UUID 문자열[]` (첨부 전송 제안) |
-| PostSummary | `postUuid:UUID 문자열`, `boardUuid:UUID 문자열`, `category:Category`, `title:string`, `author:Author`, `likeCount:integer`, `viewCount:integer`, `commentCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
+| PostSummary | `postUuid:UUID 문자열`, `boardUuid:UUID 문자열`, `category:Category`, `title:string`, `author:Author`, `likeCount:integer`, `commentCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
 | PostDetail | PostSummary + `content:string`, `media:MediaRef[]` |
 | Comment | `commentUuid:UUID 문자열`, `postUuid:UUID 문자열`, `parentCommentUuid:UUID 문자열 또는 null`, `depth:integer`, `author:Author 또는 null`, `content:string 또는 null`, `deleted:boolean`, `likeCount:integer`, `replyCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
 | ReactionAccepted | `requestUuid:UUID 문자열`, `requestedLiked:boolean` (Kafka에 접수한 목표 상태) |
@@ -27,7 +27,7 @@
 
 Board·Comment 경로와 DTO는 `boardUuid`, `categoryUuid`, `postUuid`, `commentUuid`, `parentCommentUuid`, `memberUuid` 등 리소스별 UUID 문자열을 사용한다. 연관 대상을 조회하고 연결할 때는 대상의 고유한 `uuid`를 사용한다. 예를 들어 글 작성 시 `boardUuid`는 `board.uuid`, `categoryUuid`는 `category.uuid`로 찾는다. 숫자 PK를 전달하거나 UUID 조회 실패 후 숫자 PK로 재조회하는 방식은 지원하지 않는다. [커뮤니티 ERD의 UUID 참조 기준](../erd/svc_community.md#uuid-참조-기준)
 
-게시글의 `postUuid`를 댓글 경로의 `{postUuid}`에 그대로 전달한다. 답글 작성 시 `parentCommentUuid`로 부모 댓글의 `uuid`를 찾고, 부모가 참조하는 게시글 UUID와 경로의 `postUuid`가 같은지 확인한다. 게시글·댓글 좋아요와 북마크·수정 이력처럼 콘텐츠를 참조하는 기능도 대상 UUID로 찾는다.
+게시글의 `postUuid`를 댓글 경로의 `{postUuid}`에 그대로 전달한다. 답글 작성 시 `parentCommentUuid`로 부모 댓글의 `uuid`를 찾고, 부모가 참조하는 게시글 UUID와 경로의 `postUuid`가 같은지 확인한다. 게시글·댓글 좋아요도 대상 UUID로 찾는다.
 
 첫 버전에는 게시판이 하나다. 글 작성에는 게시판·카테고리·제목·본문이 필요하고 첨부는 선택이다. 제목·본문의 입력 한도 등 세부 검증은 D08에서 정한다. 공개 목록·상세·최상위 댓글 조회에서 토큰을 생략하면 `likedByMe: null`, 유효한 토큰을 보내면 마지막 배치에서 반영된 회원의 좋아요 여부를 반환한다. 사용자별 응답은 공유 캐시에 저장하지 않는다. [PRD COM-01](../prd.md#67-커뮤니티--com)
 
@@ -109,9 +109,11 @@ GET /board-service/api/boards/bd000000-0000-4000-8000-000000000001/categories HT
 
 ### `GET /board-service/api/posts`
 
+목록은 `sort=latest`(기본) 또는 `sort=popular`를 받는 계약이다. `popular`는 반영된 좋아요 수, 동률이면 작성 시각과 내부 ID 내림차순이다. 지원하지 않는 정렬값은 400이다.
+
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/posts` | `GET /api/posts` | 공개 | `boardUuid,categoryUuid?,page,size` | `Page<PostSummary>` / 200 | 400 INVALID_FILTER, 404 NOT_FOUND |
+| `GET /board-service/api/posts` | `GET /api/posts` | 공개 | `boardUuid,categoryUuid?,q?,authorUuid?,page,size,sort?` | `Page<PostSummary>` / 200 | 400 INVALID_FILTER, 404 NOT_FOUND |
 
 요청 예시:
 
@@ -144,7 +146,6 @@ GET /board-service/api/posts?boardUuid=bd000000-0000-4000-8000-000000000001&page
 
 ```http
 GET /board-service/api/posts/550e8400-e29b-41d4-a716-446655440001 HTTP/1.1
-X-View-Uuid: 026b105e-4604-4fb2-9a57-e46f0a750530
 ```
 
 응답 예시 (`200`):
@@ -165,7 +166,6 @@ X-View-Uuid: 026b105e-4604-4fb2-9a57-e46f0a750530
       "profileMedia": null
     },
     "likeCount": 0,
-    "viewCount": 12,
     "commentCount": 0,
     "likedByMe": null,
     "createdAt": "2026-11-19T10:00:00+09:00",
@@ -182,7 +182,7 @@ X-View-Uuid: 026b105e-4604-4fb2-9a57-e46f0a750530
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `POST /board-service/api/posts` | `POST /api/posts` | 필수 | JSON `PostWrite`, 글 단위 `Idempotency-Key` | 공개 완료 `PostDetail` / 201, 첨부 처리 중 202 제안 | 400 VALIDATION_ERROR, 409 MEDIA_NOT_READY·IDEMPOTENCY_CONFLICT, 422 ATTACHMENT_LIMIT_EXCEEDED |
+| `POST /board-service/api/posts` | `POST /api/posts` | 필수 | JSON `PostWrite`, 글 단위 `Idempotency-Key` | 공개 완료 `PostDetail` / 201 | 400 VALIDATION_ERROR, 409 MEDIA_NOT_READY·IDEMPOTENCY_CONFLICT, 422 ATTACHMENT_LIMIT_EXCEEDED |
 
 요청 예시:
 
@@ -219,7 +219,6 @@ Content-Type: application/json
       "profileMedia": null
     },
     "likeCount": 0,
-    "viewCount": 0,
     "commentCount": 0,
     "likedByMe": false,
     "createdAt": "2026-11-19T10:00:00+09:00",
@@ -268,7 +267,6 @@ Content-Type: application/json
       "profileMedia": null
     },
     "likeCount": 0,
-    "viewCount": 12,
     "commentCount": 0,
     "likedByMe": false,
     "createdAt": "2026-11-19T10:00:00+09:00",
@@ -699,22 +697,21 @@ Authorization: Bearer <액세스 토큰>
 
 ### 첨부 저장과 재시도 제안
 
-PRD와 ADR은 파일 연결을 끝낸 글만 공개하고, 실패 시 임시 글·파일을 보관해 재시도할 수 있어야 한다고 정한다. 기존 게시글 상세는 비공개 작업의 상태를 알려줄 수 없다. 아래는 기존 업로드·글 작성 API에 작성자용 작업 조회 1개를 추가하는 **검토안**이다. 공개 API 목록의 Board 9개에는 이 후보를 포함하지 않았다. [미디어 ADR](../adr/2026-11-26-media-service-boundary.md) · [미디어 API](media.md#엔드포인트)
+첨부 연결을 끝낸 글만 공개한다. 연결 결과가 불명확하면 작성자는 같은 키와 입력으로 게시글 등록을 재시도한다. [미디어 ADR](../adr/2026-11-26-media-service-boundary.md) · [미디어 API](media.md#엔드포인트)
 
 | 단계 | 제안하는 요청과 결과 |
 | --- | --- |
 | 파일 업로드 | 저장을 누르면 파일별로 `POST /media-service/api/media`에 `file`, `usage=POST_ATTACHMENT`를 보낸다. 파일별 `Idempotency-Key`를 제안한다. 응답 유실 후 같은 키·같은 파일을 보내면 기존 `mediaId`를 반환하고, 같은 키에 다른 파일이면 409다. 성공을 확인한 파일은 다시 전송하지 않는다. |
 | 글 저장·공개 | `POST /board-service/api/posts`에 글 단위 `Idempotency-Key`와 사용자가 정한 순서의 `mediaUuids`를 보낸다. Board가 비공개 글을 저장하고 Media에서 본인 업로드·완료·유형·개수·단일 사용처를 확인해 모두 연결한 후 `201 PostDetail`을 반환한다. 부분 성공한 글은 공개 목록·상세에 노출하지 않는다. |
-| 상태 조회 | 작성자 전용 `GET /board-service/api/post-save-operations/{operationUuid}`를 제안한다. 클라이언트가 생성한 글 단위 키를 `operationUuid`로 사용해 첫 POST 응답이 유실돼도 조회할 수 있다. 조회 성공은 200이며 `data.status`는 `PROCESSING`(대기), `RETRYABLE`(같은 입력 재시도), `FAILED`(오류 코드 확인 후 입력 수정·새 작업), `PUBLISHED`(완료) 중 하나다. 실패에는 `data.errorCode`, 완료에는 `data.postUuid`를 반환한다. 비로그인은 401, 타인·부재·만료 작업은 404다. |
-| 응답 유실·연결 실패 | 처리 중인 POST는 202와 작업 조회 `Location`·`Retry-After`를 반환한다. 진행 중에는 GET으로 확인한다. 재시도 가능한 실패나 응답 유실 시 같은 키·입력으로 POST하면 기존 작업을 재개하거나 이미 공개된 같은 글을 반환한다. 같은 키에 다른 입력은 `409 IDEMPOTENCY_CONFLICT`다. 마지막 작성·재시도 후 24시간이 지난 임시 작업은 진행·연결 상태를 확인한 뒤 정리한다. 작업 조회·중복 방지 기록은 적어도 이 복구 기간 동안 유지한다. |
+| 응답 유실·연결 실패 | 같은 키·입력으로 `POST /board-service/api/posts`를 재시도해 진행하던 저장을 재개하거나 이미 공개한 글을 반환한다. 같은 키의 다른 입력은 409다. 미완료 파일은 미디어 보관 정책을 따른다. |
 | 첨부 교체·제거 | `PATCH /board-service/api/posts/{postUuid}`의 `mediaUuids` 생략은 유지, 빈 배열은 모두 제거, 배열은 최종 표시 순서를 뜻한다. 변경이 완료될 때까지 기존 글·첨부를 계속 제공하고, 결과가 불명확하면 기존 연결과 새 파일을 보호한다. |
 
 ### 서비스 간 필요한 계약
 
 | 호출 방향 | 필요한 입력·결과와 남은 결정 |
 | --- | --- |
-| Media → Board | 파일 조회 때마다 Media가 연결된 글 UUID와 요청자의 인증 문맥(비회원 포함)을 보내고 Board가 현재 공개·삭제·숨김 상태로 접근을 판정한다. 내부 HTTP 계약 예시는 `GET /internal/posts/{postUuid}/access`다. 허용 시에만 파일을 제공하고, 권한 거절·부재와 Board 확인 장애를 구분한다. 내부 경로와 서비스 인증 방식은 제안 단계다. |
-| Comment → Board | 댓글·답글을 읽거나 변경할 때 원글에 접근할 수 있는지 확인한다. 최상위 댓글 작성 시에는 알림에 필요한 원글 작성자 UUID도 얻는다. 공개 글 상세 계약을 재사용하거나 전용 내부 조회를 정한다. 원글이 삭제·숨김이면 댓글에도 접근할 수 없고, Board 장애는 빈 댓글 목록으로 처리하지 않는다. |
+| Media → Board | 파일 조회 시 게시글 상세 조회로 현재 공개·삭제·숨김 상태와 요청자의 접근 가능 여부를 확인한다. 확인 실패와 권한 거절을 구분한다. |
+| Comment → Board | 댓글·답글을 읽거나 변경할 때 원글에 접근할 수 있는지 확인한다. 최상위 댓글 작성 시에는 알림에 필요한 원글 작성자 UUID도 얻는다. 게시글 상세 조회 계약을 재사용한다. 원글이 삭제·숨김이면 댓글에도 접근할 수 없고, Board 장애는 빈 댓글 목록으로 처리하지 않는다. |
 | Moderation → Comment | 댓글·답글 신고 입력에는 대상 댓글 UUID만 있다. 댓글 목록을 순회하지 않고 해당 댓글의 원글 UUID·작성자 UUID·접근 가능 여부를 확인할 조회 계약이 필요하다. 서비스 인증과 신고자의 접근 문맥을 사용하는 `GET /internal/comments/{commentUuid}/context`를 제안한다. 타인에게 공개할 수 없는 원본을 반환하지 않고, 원본 부재·접근 거절과 확인 장애를 구분한다. 게시글·작성자 신고는 Board가 가진 원글과 작성자 관계를 확인한다. [PRD COM-02](../prd.md#67-커뮤니티--com) |
 | Board → Media | 비공개 글과 업로드 파일을 글 단위 작업 UUID로 연결한다. 같은 작업의 재호출은 같은 글·파일 연결 결과를 반환해야 한다. 연결 결과 확인, 교체 확정, 만료 정리 요청의 내부 전송 계약은 아직 미정이다. |
 
@@ -733,7 +730,7 @@ PRD와 ADR은 파일 연결을 끝낸 글만 공개하고, 실패 시 임시 글
 - parentCommentUuid가 없으면 depth=1이다. 부모와 같은 postUuid인지 확인하고 부모 depth+1이 4를 넘으면 거절한다. 대댓글 조회에서도 원본 게시글의 공개·삭제 상태를 확인한다.
 - 하위 답글의 존재 검사와 댓글 수정은 경쟁 요청에서도 일관되게 처리한다. 하위 답글이 있으면 수정 불가다. 삭제 댓글 중 답글이 남은 노드는 자리 표시를 유지하고, 답글이 없는 노드는 목록에서 숨긴다. 깊이와 부모 관계를 임의로 재배치하지 않는다.
 - 게시글·댓글의 삭제·숨김은 직접 URL 접근과 관련 첨부에 반영한다. 삭제·숨김 글에 신규 댓글과 반응을 추가할 수 없다. 작성자만 수정·삭제한다.
-- 좋아요 PUT/DELETE는 Kafka에 목표 상태를 접수하면 202를 반환한다. 사용자별 관계와 합계는 배치에서 함께 갱신하고, 같은 이벤트를 재처리해도 결과가 중복되지 않는다. 게시글 조회수도 배치 반영값을 제공한다. [Kafka 배치 계약](board-comment.md#kafka-배치-계약)
+- 좋아요 PUT/DELETE는 Kafka에 목표 상태를 접수하면 202를 반환한다. 사용자별 관계와 합계는 배치에서 함께 갱신하고, 같은 이벤트를 재처리해도 결과가 중복되지 않는다. [Kafka 배치 계약](board-comment.md#kafka-배치-계약)
 - 게시글 PATCH의 mediaUuids는 최종 첨부 목록이다. 생략하면 유지, 빈 배열이면 전부 제거다. 저장 실패 시 기존 첨부를 보존한다.
 - 댓글 생성 성공과 연결된 알림 이벤트를 유실 없이 전달하고 재시도 시 중복 알림을 만들지 않는다. 대댓글은 직접 답글 대상 댓글 작성자에게 알린다. 자기 댓글·자기 대댓글 세부는 [알림 명세](notifications.md)를 따른다.
 - ReportWrite의 targetType은 POST, COMMENT, MEMBER 설계안이며 대댓글도 COMMENT다. MEMBER는 게시글 작성자 신고를 뜻하며 접근 가능한 게시글 UUID를 `contextPostId`로 함께 제출하는 안을 적용한다. 서버는 그 게시글 작성자가 targetId와 일치하는지 검증한다. 신고자는 인증 주체에서 결정한다.
