@@ -2,7 +2,7 @@
 
 ## 현재 DB 준비 기준
 
-신고 서비스의 `svc_moderation` 스키마와 시드는 팀 공용 저장소의 SQL로 관리한다. 공용 SQL로 스키마를 준비한 뒤 앱을 기동한다. 앱은 `ddl-auto: none`으로 준비된 스키마를 사용한다. 신규 DB 초기화와 기존 팀 DB 전환 절차는 서비스 README의 MySQL 준비와 검증을 따른다. [신고 Flyway 제거 PR #16](https://github.com/louie-kury/KJM-moderation-service/pull/16) · [현재 MySQL 준비와 검증](https://github.com/louie-kury/KJM-moderation-service/blob/dev/README.md#mysql-준비와-검증) · [팀 공용 SQL 저장소](https://github.com/louie-kury/docker-compose)
+신고 서비스의 `svc_moderation`은 팀 공용 SQL로 준비한다. 적용 절차는 [최신 신고 서비스 README](https://github.com/louie-kury/KJM-moderation-service/blob/dev/README.md#mysql-준비와-검증)를 따른다.
 
 ## 2단계 기동 검증 기록
 
