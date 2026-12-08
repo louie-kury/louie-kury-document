@@ -16,17 +16,16 @@
 | [공통 미디어](media.md) | 우선 | 4 |
 | [Board·Comment](board-comment.md) | 게시글 7 · 게시판 2 · 댓글 9 | 18 |
 | [커뮤니티 신고·프로필](community.md#신고프로필-api) | 우선 | 4 |
-| [건강 기록·병원진료](health.md) | 후순위 | 11 |
 | [실시간 상담 매칭](matching.md) | 후순위 | 9 |
 | [지도·병원 조회](hospital.md) | 후순위 | 2 |
 
-총 **92개 메서드·경로 조합**이다. 하나의 경로에 여러 HTTP 메서드가 있으면 각각 센다. 실시간 채널 제안도 포함한다.
+총 **81개 메서드·경로 조합**이다. 하나의 경로에 여러 HTTP 메서드가 있으면 각각 센다. 실시간 채널 제안도 포함한다.
 
 ## 저장소 경계
 
 | 데이터 | 저장소 |
 | --- | --- |
-| 일반 회원 프로필, 반려동물·소유 관계·건강 기록·접종 이력·병원진료 | MongoDB |
+| 일반 회원 프로필, 반려동물·소유 관계·접종 이력 | MongoDB |
 | 종·품종·접종명 기준 데이터 | MySQL |
 | 계정·인증, 팔로우·알림·공통 미디어·커뮤니티 등의 관계 데이터 | 현재 [MySQL ERD](../erd/)를 시작 기준으로 개발 시 구체화 |
 
@@ -63,7 +62,7 @@ Swagger UI는 `/swagger-ui/index.html`에서 연다. 인증과 게시판의 Open
 | 게시판·게시글 (게시글 좋아요·팔로우는 설계안) | `board-service` | `/board-service/api/**` | `lb://board-service` |
 | 댓글·답글 (댓글 좋아요 포함, [구현 상태](community.md#comment)) | `comment-service` | `/comment-service/api/**` | `lb://comment-service` |
 | 신고·신고 사유 | `moderation-service` | `/moderation-service/api/**` | `lb://moderation-service` |
-| 반려동물·예방접종·건강·진료 이력 | `pet-service` | `/pet-service/api/**` | `lb://pet-service` |
+| 반려동물·예방접종 | `pet-service` | `/pet-service/api/**` | `lb://pet-service` |
 | 미디어 업로드·조회 | `media-service` | `/media-service/api/**` | `lb://media-service` |
 | 알림·알림 구독 | `notification-service` | `/notification-service/api/**` | `lb://notification-service` |
 | 실시간 상담 매칭 | `matching-service` | `/matching-service/api/**` | `lb://matching-service` |
@@ -134,7 +133,7 @@ JSON 요청은 `Content-Type: application/json`이다. 파일 업로드는 `mult
 ```
 
 - 예시 size=20은 기본값 확정이 아니다. 빈 결과도 200이며 content는 빈 배열이다.
-- 날짜별 건강 기록의 달력 경계·기준 시간대는 D12에서 확정한다. 시각은 명시한 오프셋으로 해석하고 서버 로컬 시간대로 임의 변환하지 않는다.
+- 시각은 명시한 오프셋으로 해석하고 서버 로컬 시간대로 임의 변환하지 않는다.
 - 카운트·목록·상태 응답은 각 조회 시점의 결과다. 동시 변경을 처리하고 재조회로 동기화한다. 별도 시점의 모든 응답이 같은 스냅샷이라고 가정하지 않는다.
 
 ### 오류
@@ -154,7 +153,7 @@ JSON 요청은 `Content-Type: application/json`이다. 파일 업로드는 `mult
 
 ### 생성 재시도와 부분 실패
 
-- 가입·반려동물·접종·게시글·댓글·신고·건강/진료·상담 생성은 `Idempotency-Key` 헤더를 받는 설계안이다. 아직 자원 ID가 없는 인증 절차는 해당 문서의 challenge/ticket으로 구분한다.
+- 가입·반려동물·접종·게시글·댓글·신고·상담 생성은 `Idempotency-Key` 헤더를 받는 설계안이다. 아직 자원 ID가 없는 인증 절차는 해당 문서의 challenge/ticket으로 구분한다.
 - 키는 인증 주체와 메서드·경로 범위에 묶는다. 공개 가입은 검증된 가입 절차에 묶는다. 같은 키·같은 입력은 기존 결과 또는 진행 중 상태를 반환하고 같은 키의 다른 입력은 409 `IDEMPOTENCY_CONFLICT`다.
 - 재시도 키의 보관기간·진행 중 응답·원문 비교 방식은 구현 전에 정한다. 키 보관 만료 후까지 중복 방지를 보장한다고 표현하지 않는다.
 - 게시글·댓글 좋아요 PUT/DELETE는 Kafka 접수 시 202를 반환한다. 좋아요 관계와 수는 배치로 DB에 반영한다. [Kafka 배치 계약](board-comment.md#kafka-배치-계약)
@@ -170,9 +169,6 @@ JSON 요청은 `Content-Type: application/json`이다. 파일 업로드는 `mult
 | ACC-03 | [탈퇴](auth.md#내-회원정보와-탈퇴) | 36행 후순위 |
 | PET-01 | [반려동물](pet.md) | 18~22행 우선 |
 | PET-02 | [예방접종](vaccination.md) | 23~28행 우선 |
-| PET-03 | [병원진료](health.md) | 29~33행 후순위 |
-| HLT-01·HLT-02·HLT-04 | [건강 기록](health.md)·[미디어](media.md) | 37~41행 후순위 |
-| HLT-03 | [예방접종](vaccination.md)·[병원진료](health.md) | PET-02·PET-03으로 이관 |
 | VET-01 | [상담 상대 정보](matching.md) | 44~48행의 보호자 상담 정보 |
 | CON-01·CON-02·CON-03·CON-04·CON-05 | [실시간 상담](matching.md) | 42~48행 후순위 |
 | LOG-01·REV-01 | 명세 보류 | PRD 요구사항이며 ERD·제공 계약 확인 필요 |
@@ -187,7 +183,7 @@ JSON 요청은 `Content-Type: application/json`이다. 파일 업로드는 `mult
 ## 미정 정책 확인 위치
 
 - D11 — 인증·복구·세션·회원 변경·탈퇴. auth.md에 설계 제안을 표시했다.
-- D12 — 반려동물·접종·건강·진료 필수값·단위·범위·날짜. 각 문서 입력 모델은 후보 필드다.
+- D12 — 반려동물·접종 필수값·단위·범위·날짜. 각 문서 입력 모델은 후보 필드다.
 - D08·D15 — 커뮤니티·팔로우의 공개 범위, 알림 이벤트 식별·전달 및 조회 모델 동기화 방식.
 - D04·D05·D06·D07·D16·D17 — 후순위 상담 상태·자료 공유·연동·일지·후기·지도 경계.
 - D18·D19 — MongoDB/MySQL/미디어 연결, 제약·인덱스, 파일 제한·보관·정리.
