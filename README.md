@@ -14,3 +14,7 @@
 - [기능 동작·선택 이유를 담는 명세 틀](docs/ai/templates/spec.md)
 
 프로젝트 스킬은 `.agents/skills/`에 포함되어 있습니다. 개인별 별도 플러그인 설치는 필요하지 않습니다. 컨텍스트·세션 인계, Context7, Playwright는 유지합니다. 제품 서버와 DB는 아직 구성하지 않았습니다.
+
+## 배포
+
+서비스별 배포와 GitHub Actions 변수 관리는 [서비스별 배포 가이드](docs/deploy/서비스별-배포-가이드.md)를 따릅니다.
