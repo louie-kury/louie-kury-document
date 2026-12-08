@@ -1,14 +1,20 @@
 # 신고 서비스 2단계 기동과 개발 서버 연동
 
-1단계 문서 정리에 이어 신고 앱의 MySQL·Flyway 기동, Eureka 등록 설정, OpenAPI 문서 제공을 구현했다. 다음 기능 단계는 게시글 신고 접수와 본인 내역이다. [서비스 로드맵](https://github.com/louie-kury/KJM-moderation-service/blob/a38f5043/docs/WORKFLOW.md#L3-L27) · [이슈 #3](https://github.com/louie-kury/KJM-moderation-service/issues/3) · [PR #4](https://github.com/louie-kury/KJM-moderation-service/pull/4)
+## 현재 DB 준비 기준
+
+신고 서비스의 `svc_moderation`은 팀 공용 SQL로 준비한다. 적용 절차는 [최신 신고 서비스 README](https://github.com/louie-kury/KJM-moderation-service/blob/dev/README.md#mysql-준비와-검증)를 따른다.
+
+## 2단계 기동 검증 기록
+
+1단계 문서 정리에 이어 신고 앱의 MySQL 기동, Eureka 등록 설정, OpenAPI 문서 제공을 구현했다. 당시 다음 기능 단계는 게시글 신고 접수와 본인 내역이었다. [서비스 로드맵](https://github.com/louie-kury/KJM-moderation-service/blob/a38f5043/docs/WORKFLOW.md#L3-L27) · [이슈 #3](https://github.com/louie-kury/KJM-moderation-service/issues/3) · [PR #4](https://github.com/louie-kury/KJM-moderation-service/pull/4)
 
 신고 상태는 API와 DB에서 `RECEIVED`(접수), `IN_PROGRESS`(검토 중), `COMPLETED`(처리 완료)를 사용한다. 이후 신고 내역 기능은 `status` 조회 필터와 응답에 같은 값을 적용한다. [COM-02](../../prd.md#67-커뮤니티--com) · [신고 내역 API](../../api/community.md) · [신고 ERD](../../erd/svc_moderation.md)
 
-## 빈 DB 생성 기준
+### 당시 DB 생성 기준
 
-팀 초기화 SQL은 `svc_moderation`에 문자셋 `utf8mb4`와 정렬 규칙 `utf8mb4_0900_ai_ci`를 지정한다. V1의 테이블은 DB 기본값을 상속한다. 격리 MySQL 8.4.13에서 같은 `POST` 유형에 코드 `SPAM`과 `spam`을 넣었을 때 팀 설정에서는 한 건, `utf8mb4_bin`에서는 두 건이 저장됐다. 로컬 빈 DB도 팀 설정으로 생성한다. 이미 팀 SQL로 초기화한 격리 복제본은 테이블·제약·시드를 대조한 뒤 명시적으로 Flyway baseline을 적용한다. [서비스 실행 안내](https://github.com/louie-kury/KJM-moderation-service/blob/57a877394f59414916b3ad5aba5ea4f7f5af3b74/README.md)
+팀 초기화 SQL은 `svc_moderation`에 문자셋 `utf8mb4`와 정렬 규칙 `utf8mb4_0900_ai_ci`를 지정한다. V1의 테이블은 DB 기본값을 상속한다. 격리 MySQL 8.4.13에서 같은 `POST` 유형에 코드 `SPAM`과 `spam`을 넣었을 때 팀 설정에서는 한 건, `utf8mb4_bin`에서는 두 건이 저장됐다. 검증에서는 로컬 빈 DB도 팀 설정으로 생성했다. 팀 SQL로 초기화한 격리 복제본에서는 테이블·제약·시드를 대조했다.
 
-## 검증과 남은 작업
+### 당시 검증 결과와 서버 확인 항목
 
 README 수정 커밋 [`57a8773`](https://github.com/louie-kury/KJM-moderation-service/commit/57a877394f59414916b3ad5aba5ea4f7f5af3b74)의 생성문을 격리 MySQL 8.4.13에서 실행했다. V1 적용 후 네 테이블 모두 `utf8mb4_0900_ai_ci`였고, `POST` 유형의 `SPAM`과 `spam`을 넣었을 때 한 건만 저장됐다.
 
