@@ -14,13 +14,13 @@
 | [팔로우·팔로잉](follow.md) | 우선 | 6 |
 | [알림](notifications.md) | 우선 | 5 |
 | [공통 미디어](media.md) | 우선 | 4 |
-| [Board·Comment](board-comment.md) | 우선 · 병원관리자 화면 포함 | 29 |
+| [Board·Comment](board-comment.md) | 게시글 7 · 게시판 2 · 댓글 9 | 18 |
 | [커뮤니티 신고·프로필](community.md#신고프로필-api) | 우선 | 4 |
 | [건강 기록·병원진료](health.md) | 후순위 | 11 |
 | [실시간 상담 매칭](matching.md) | 후순위 | 9 |
 | [지도·병원 조회](hospital.md) | 후순위 | 2 |
 
-총 **103개 메서드·경로 조합**이다. 하나의 경로에 여러 HTTP 메서드가 있으면 각각 센다. 실시간 채널 제안도 포함한다.
+총 **92개 메서드·경로 조합**이다. 하나의 경로에 여러 HTTP 메서드가 있으면 각각 센다. 실시간 채널 제안도 포함한다.
 
 ## 저장소 경계
 
@@ -49,6 +49,8 @@ API는 저장소의 물리 컬럼·MongoDB 문서 전체를 외부에 노출하�
 | `GET /board-service/api/boards` | `GET /api/boards` |
 | `POST /matching-service/api/consultations` | `POST /api/consultations` |
 | `POST /auth-service/api/auth/login` | `POST /api/auth/login` |
+
+Swagger UI는 `/swagger-ui/index.html`에서 연다. 인증과 게시판의 OpenAPI JSON은 각각 `GET /auth-service/api/docs`, `GET /board-service/api/docs`에서 제공한다. Gateway는 각 서비스의 `GET /api/docs`를 조회하고, Swagger에서 요청을 실행할 때 사용할 서버 주소를 해당 서비스의 Gateway 접두사로 설정한다.
 
 ### 서비스 ID와 Gateway 매칭
 
@@ -155,7 +157,7 @@ JSON 요청은 `Content-Type: application/json`이다. 파일 업로드는 `mult
 - 가입·반려동물·접종·게시글·댓글·신고·건강/진료·상담 생성은 `Idempotency-Key` 헤더를 받는 설계안이다. 아직 자원 ID가 없는 인증 절차는 해당 문서의 challenge/ticket으로 구분한다.
 - 키는 인증 주체와 메서드·경로 범위에 묶는다. 공개 가입은 검증된 가입 절차에 묶는다. 같은 키·같은 입력은 기존 결과 또는 진행 중 상태를 반환하고 같은 키의 다른 입력은 409 `IDEMPOTENCY_CONFLICT`다.
 - 재시도 키의 보관기간·진행 중 응답·원문 비교 방식은 구현 전에 정한다. 키 보관 만료 후까지 중복 방지를 보장한다고 표현하지 않는다.
-- 게시글·댓글 좋아요 PUT/DELETE는 Kafka 접수 시 202를 반환한다. 좋아요 관계와 수, 게시글 조회수는 배치로 DB에 반영한다. [Kafka 배치 계약](board-comment.md#kafka-배치-계약)
+- 게시글·댓글 좋아요 PUT/DELETE는 Kafka 접수 시 202를 반환한다. 좋아요 관계와 수는 배치로 DB에 반영한다. [Kafka 배치 계약](board-comment.md#kafka-배치-계약)
 - PUT 팔로우와 개별 읽음처럼 목표 상태를 지정하는 요청은 같은 요청을 반복해도 수와 알림을 중복 생성하지 않는다. 언팔로우 후 재팔로우는 새로운 이벤트로 처리해 상대에게 새 알림을 생성한다.
 - MySQL·MongoDB·파일 저장소·알림 전달이 함께 동작하는 경우 부분 실패를 기록·복구한다. 부모 저장 실패 후 기존 파일 연결을 보존하고, 사용 중 파일을 미사용 파일로 정리하지 않는다.
 - 소프트 삭제는 PRD의 자원별 정책을 따른다. 미사용 미디어의 최종 파기는 D19의 별도 보관·정리 정책을 적용한다.
