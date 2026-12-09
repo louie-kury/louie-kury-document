@@ -30,6 +30,26 @@
 
 공개 API에서는 상담 신청부터 매칭을 시작한다. `/matching-service/api/consultations/{consultationId}/matching`은 해당 상담의 매칭 진행과 결과를 조회하는 경로다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 공통 계약의 401, 존재하지 않거나 본인 상담이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
 
+### `GET /matching-service/api/medical-subjects`
+
+매칭 서비스 PR [#11](https://github.com/louie-kury/JYJ-matching-service/pull/11)의 진료과목 목록 구현이다. 배포 및 Gateway 연동 확인 전이다.
+
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| 진료과목 목록 | `GET /matching-service/api/medical-subjects` | `GET /api/medical-subjects` | Bearer 인증 | `MedicalSubject[]`, 200 | 401 AUTHENTICATION_REQUIRED, 503 UPSTREAM_UNAVAILABLE, 500 INTERNAL_SERVER_ERROR |
+
+각 항목은 `medicalSubjectId:string` (UUID), `name:string`이다. 이름과 UUID 순으로 정렬하며 데이터가 없으면 빈 배열을 반환한다. 초기 항목은 내과·외과·피부과·안과·치과·기타다. 서비스는 Gateway 내부 토큰과 사용자 식별자를 검증한다. 과목 사용 중지·관리 정책은 아직 구현되지 않았다.
+
+```json
+{
+  "data": [
+    { "medicalSubjectId": "c642b014-4e47-4df8-ad99-40d4e4bd0001", "name": "내과" }
+  ]
+}
+```
+
+이 목록 API와 상담 신청의 유효성 검증은 별개다. 신청 시 과목 검증 연결은 [매칭 이슈 #9](https://github.com/louie-kury/JYJ-matching-service/issues/9)에서 진행한다.
+
 ### `POST /matching-service/api/consultations`
 
 | 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
