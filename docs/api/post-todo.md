@@ -358,7 +358,8 @@ Content-Type: application/json
 | 400 | `EMPTY_UPDATE` | 변경 필드가 없는 `{}` 전송. |
 | 400 | `VALIDATION_ERROR` | 제목·본문이 null, 공백뿐이거나 허용 길이 초과. |
 | 401 | `UNAUTHORIZED` | 인증 누락·실패. |
-| 404 | `NOT_FOUND` | 글이 없거나 삭제됐거나 요청자가 작성자가 아님. |
+| 403 | `FORBIDDEN` | 로그인한 회원이 다른 작성자의 게시글을 수정하려 함. |
+| 404 | `NOT_FOUND` | 게시글이 없거나 삭제됨. |
 | 422 | `ATTACHMENT_LIMIT_EXCEEDED` | 첨부 연동 후 허용 개수·한도 초과. |
 
 `400` 응답 본문 예시

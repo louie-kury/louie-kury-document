@@ -44,7 +44,7 @@ Gateway 기본 경로는 `/board-service/api`다. 아래는 공용 명세 9개�
 | 기능 | 메서드 | 경로 | 명세상 권한 | 개발 브랜치 상태 |
 | --- | --- | --- | --- | --- |
 | 게시판 목록 조회 | GET | `/boards` | 공개 | 구현. 응답 식별자 필드는 `uuid` |
-| 게시판 카테고리 조회 | GET | `/boards/{boardUuid}/categories` | 공개 | 컨트롤러 없음. Gateway는 인증 요구 |
+| 게시판 카테고리 조회 | GET | `/boards/{boardUuid}/categories` | 로그인 | 2026-12-09 확인. 게시판을 확인하고 공통 카테고리를 반환 |
 | 게시글 목록 조회 | GET | `/posts` | 공개 | 구현. `boardUuid` 쿼리 필수 |
 | 게시글 상세 조회 | GET | `/posts/{postUuid}` | 공개 | 구현 |
 | 게시글 작성 | POST | `/posts` | 로그인 | 구현. 첨부 없는 글만 허용 |
@@ -82,16 +82,17 @@ GET /board-service/api/boards HTTP/1.1
 
 ### `GET /board-service/api/boards/{boardUuid}/categories`
 
-카테고리가 아직 사용되지 않았어도 첫 글 작성 화면에서 선택할 수 있어야 한다. 현재 ERD의 카테고리는 게시판과 직접 연결되지 않는다. 초기 단일 게시판에서는 존재하는 게시판인지 확인한 뒤 공통 카테고리를 반환하는 안을 제안한다. 게시판이 여러 개가 될 때의 배정 방식은 별도 결정 사항이다.
+로그인한 회원이 글 작성 화면에서 선택할 수 있는 공통 카테고리를 이름순으로 조회한다. 초기 스키마에서 카테고리는 여러 게시판이 공유하므로 게시판의 존재를 확인한 뒤 아직 글에 쓰이지 않은 카테고리도 목록에 포함한다. `GET /board-service/api/categories`도 로그인이 필요하며, 같은 카테고리를 이름으로 검색하거나 페이지 단위로 조회할 수 있다. 게시판 목록과 게시글 목록·상세는 비회원도 조회할 수 있다.
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `GET /board-service/api/boards/{boardUuid}/categories` | `GET /api/boards/{boardUuid}/categories` | 공개 설계 · 개발 Gateway는 로그인 | 경로 boardUuid | `Category[]` / 200 | 404 NOT_FOUND |
+| `GET /board-service/api/boards/{boardUuid}/categories` | `GET /api/boards/{boardUuid}/categories` | 로그인 | 경로 boardUuid | `Category[]` / 200 | 400 UUID 형식 오류, 401 인증 필요, 404 게시판 없음 |
 
 요청 예시:
 
 ```http
 GET /board-service/api/boards/bd000000-0000-4000-8000-000000000001/categories HTTP/1.1
+Authorization: Bearer <액세스 토큰>
 ```
 
 응답 예시 (`200`):
@@ -235,7 +236,7 @@ Content-Type: application/json
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `PATCH /board-service/api/posts/{postUuid}` | `PATCH /api/posts/{postUuid}` | 필수·작성자 | JSON `title?,content?,mediaUuids?` | `PostDetail` / 200 | 400 EMPTY_UPDATE, 404 NOT_FOUND, 422 ATTACHMENT_LIMIT_EXCEEDED |
+| `PATCH /board-service/api/posts/{postUuid}` | `PATCH /api/posts/{postUuid}` | 필수·작성자 | JSON `title?,content?,mediaUuids?` | `PostDetail` / 200 | 400 EMPTY_UPDATE, 401 UNAUTHORIZED, 403 FORBIDDEN, 404 NOT_FOUND, 422 ATTACHMENT_LIMIT_EXCEEDED |
 
 요청 예시:
 
