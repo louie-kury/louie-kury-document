@@ -2,9 +2,9 @@
 
 **담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `matching-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
 
-상담 신청 응답은 현재 서비스 구현을 반영한다. 그 밖의 내용은 **후순위 설계 초안**이다. [PRD](../prd.md)의 `CON-01`~`CON-05`, `VET-01`과 요구사항정의서 `(필수3)요구사항정의서` 42~48행을 근거로 한다.
+진료과목 목록과 상담 신청 응답은 현재 서비스 구현을 반영한다. 그 밖의 내용은 **후순위 설계 초안**이다. [PRD](../prd.md)의 `CON-01`~`CON-05`, `VET-01`과 요구사항정의서 `(필수3)요구사항정의서` 42~48행을 근거로 한다.
 
-[공통 계약](README.md)을 적용한다. 아래 모델은 성공 응답 `data`이며 모든 ID는 문자열이다. HTTP 경로·상태 코드·내부 상태의 영문 표기는 이번 설계안이다. 가용 정보·수락·상담 연결의 외부 제공 계약은 `D04`~`D07`·`D17`에서 확인한다.
+[공통 계약](README.md)을 적용한다. 아래 모델은 성공 응답 `data`이며 모든 ID는 문자열이다. 구현 상태를 명시하지 않은 HTTP 경로·상태 코드·내부 상태의 영문 표기는 설계안이다. 가용 정보·수락·상담 연결의 외부 제공 계약은 `D04`~`D07`·`D17`에서 확인한다.
 
 ## 데이터 모델
 
@@ -27,11 +27,42 @@
 
 ## 엔드포인트
 
-모든 API는 Bearer 인증이 필요하며 로그인 사용자의 상담에 한정한다.
+모든 API는 Bearer 인증이 필요하다. 상담 관련 API의 본인 접근 범위는 아래 설계안을 따른다.
 
 신청 응답의 `requestId`는 매칭 요청 UUID다. `consultationId`는 상담의 식별자이며 둘이 같다고 가정하지 않는다. [상담 ERD](../erd/svc_care.md)의 `consultation.request_uuid`는 nullable이고 외래키가 아니며, 상담 생성 시점과 두 식별자의 연결 계약은 미정이다. 구독·취소 등 아래 상담 API의 `consultationId`를 신청의 `requestId`로 사용할 수 있는지도 미정이다.
 
 매칭 상태 조회는 신청의 `requestId`를 사용하는 제안이며 아직 구현되지 않았다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 401, 존재하지 않거나 본인 자원이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
+
+### `GET /matching-service/api/medical-subjects`
+
+매칭 서비스 PR [#11](https://github.com/louie-kury/JYJ-matching-service/pull/11)의 진료과목 목록 구현이다. 배포 및 Gateway 연동 확인 전이다.
+
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+| --- | --- | --- | --- | --- | --- | --- |
+| 진료과목 목록 | `GET /matching-service/api/medical-subjects` | `GET /api/medical-subjects` | Bearer 인증 | `MedicalSubject[]`, 200 | 401 AUTHENTICATION_REQUIRED, 503 UPSTREAM_UNAVAILABLE, 500 INTERNAL_SERVER_ERROR | CON-01 |
+
+각 항목은 `medicalSubjectId:string` (UUID), `name:string`이다. 이름과 UUID 순으로 정렬하며 데이터가 없으면 빈 배열을 반환한다. 초기 항목은 내과·외과·피부과·안과·치과·기타다. 서비스는 Gateway 내부 토큰과 사용자 식별자를 검증한다. 과목 사용 중지·관리 정책은 아직 구현되지 않았다.
+
+요청 예시 (Gateway 경로는 연동 확인 전):
+
+```http
+GET /matching-service/api/medical-subjects HTTP/1.1
+Authorization: Bearer <액세스 토큰>
+```
+
+응답 예시 (`200`, 일부 항목):
+
+```json
+{
+  "data": [
+    { "medicalSubjectId": "c642b014-4e47-4df8-ad99-40d4e4bd0001", "name": "내과" }
+  ]
+}
+```
+
+현재 서비스는 매칭 DB의 `medical_subject`를 조회한다. [상담 ERD](../erd/svc_care.md)의 `svc_care.medical_subject` 표기와 데이터 원본 위치가 달라 정합성 확인이 필요하다.
+
+이 목록 API와 상담 신청의 유효성 검증은 별개다. 현재 신청 구현은 과목 UUID의 존재를 검사하지만 사용 가능 여부 정책은 미정이다. 인증·Pet 연동이나 설정이 준비되지 않으면 신청이 실패할 수 있으며 실제 Gateway·DB 연동은 확인되지 않았다.
 
 ### `POST /matching-service/api/consultations`
 
@@ -39,7 +70,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | 실시간 상담 신청 | `POST /matching-service/api/consultations` | `POST /api/consultations` | Body `ConsultationInput`, Header `Idempotency-Key` | `ConsultationApplication`, 201 | 400 VALIDATION_ERROR, 401 AUTHENTICATION_REQUIRED, 404 NOT_FOUND, 409 IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-01·CON-05 |
 
-보호자와 반려동물의 관계를 확인하고 유효한 진료 과목·긴급 여부·위치·채널을 검사한다. 신청 접수는 매칭 성공을 뜻하지 않으며 응답의 `MATCHING`은 대기 상태다. 인증 정보에서 보호자를 식별하며 다른 보호자의 동물은 조회할 수 없는 동물과 같이 404로 처리한다. 동일한 멱등성 키와 입력의 재시도는 기존 결과를 반환하고, 동일 키에 다른 입력이면 409다.
+다음은 신청 API의 설계안이다. 보호자와 반려동물의 관계를 확인하고 유효한 진료 과목·긴급 여부·위치·채널을 검사하도록 제안한다. 신청 접수는 매칭 성공을 뜻하지 않으며 응답의 `MATCHING`은 대기 상태다. 인증 정보에서 보호자를 식별하며 다른 보호자의 동물은 조회할 수 없는 동물과 같이 404로 처리한다. 동일한 멱등성 키와 입력의 재시도는 기존 결과를 반환하고, 동일 키에 다른 입력이면 409다.
 
 요청 예시:
 
