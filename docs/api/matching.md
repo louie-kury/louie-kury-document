@@ -2,7 +2,7 @@
 
 **담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `matching-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
 
-**후순위 설계 초안**이다. [PRD](../prd.md)의 `CON-01`~`CON-05`, `VET-01`과 요구사항정의서 `(필수3)요구사항정의서` 42~48행을 근거로 한다. 보호자는 위치 기반 매칭으로 채팅·화상 상담을 신청하고 진행·종료·이력을 확인한다.
+상담 신청 응답은 현재 서비스 구현을 반영한다. 그 밖의 내용은 **후순위 설계 초안**이다. [PRD](../prd.md)의 `CON-01`~`CON-05`, `VET-01`과 요구사항정의서 `(필수3)요구사항정의서` 42~48행을 근거로 한다.
 
 [공통 계약](README.md)을 적용한다. 아래 모델은 성공 응답 `data`이며 모든 ID는 문자열이다. HTTP 경로·상태 코드·내부 상태의 영문 표기는 이번 설계안이다. 가용 정보·수락·상담 연결의 외부 제공 계약은 `D04`~`D07`·`D17`에서 확인한다.
 
@@ -11,10 +11,11 @@
 | 모델 | 필드 |
 | --- | --- |
 | ConsultationInput | `petId:string`, `medicalSubjectId:string`, `isEmergency:boolean`, `channel:CHAT 또는 VIDEO`, `symptom?:string`, `location:{latitude:number,longitude:number}` |
+| ConsultationApplication | `requestId:string`, `status:string`, `requestedAt:datetime` |
 | VeterinarianInfo | `veterinarianId:string`, `name:string`, `hospital:{hospitalId:string,name:string}` |
 | ConsultationItem | `consultationId:string`, `pet:{petId:string,name:string}`, `veterinarian:VeterinarianInfo?`, `channel:string`, `status:string`, `requestedAt:datetime` |
 | ConsultationDetail | ConsultationItem + `symptom:string?`, `matchedAt:datetime?` |
-| MatchingStatus | `consultationId:string`, `status:string`, `requestedAt:datetime`, `expiresAt:datetime?`, `elapsedSeconds:integer`, `veterinarian:VeterinarianInfo?` |
+| MatchingStatus (제안) | `requestId:string`, `status:string`, `requestedAt:datetime`, `expiresAt:datetime?`, `elapsedSeconds:integer`, `veterinarian:VeterinarianInfo?` |
 | Connection | `connectionId:string`, `channel:string`, `status:string`, `expiresAt:datetime?`, `access:{url:string?,token:string?}` |
 | EndAcceptance | `actionId:string`, `consultationId:string`, `status:ACCEPTED`, `requestedAt:datetime` |
 | ConsultationEvent | `eventId:string`, `type:string`, `consultationId:string`, `occurredAt:datetime`, `data:object` |
@@ -28,13 +29,15 @@
 
 모든 API는 Bearer 인증이 필요하며 로그인 사용자의 상담에 한정한다.
 
-공개 API에서는 상담 신청부터 매칭을 시작한다. `/matching-service/api/consultations/{consultationId}/matching`은 해당 상담의 매칭 진행과 결과를 조회하는 경로다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 공통 계약의 401, 존재하지 않거나 본인 상담이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
+신청 응답의 `requestId`는 매칭 요청 UUID다. `consultationId`는 상담의 식별자이며 둘이 같다고 가정하지 않는다. [상담 ERD](../erd/svc_care.md)의 `consultation.request_uuid`는 nullable이고 외래키가 아니며, 상담 생성 시점과 두 식별자의 연결 계약은 미정이다. 구독·취소 등 아래 상담 API의 `consultationId`를 신청의 `requestId`로 사용할 수 있는지도 미정이다.
+
+매칭 상태 조회는 신청의 `requestId`를 사용하는 제안이며 아직 구현되지 않았다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 401, 존재하지 않거나 본인 자원이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
 
 ### `POST /matching-service/api/consultations`
 
 | 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
 | --- | --- | --- | --- | --- | --- | --- |
-| 실시간 상담 신청 | `POST /matching-service/api/consultations` | `POST /api/consultations` | Body `ConsultationInput`, Header `Idempotency-Key` | `ConsultationDetail`, 201 | 400 VALIDATION_ERROR, 404 NOT_FOUND, 409 IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-01·CON-05 |
+| 실시간 상담 신청 | `POST /matching-service/api/consultations` | `POST /api/consultations` | Body `ConsultationInput`, Header `Idempotency-Key` | `ConsultationApplication`, 201 | 400 VALIDATION_ERROR, 401 AUTHENTICATION_REQUIRED, 404 NOT_FOUND, 409 IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-01·CON-05 |
 
 보호자와 반려동물의 관계를 확인하고 유효한 진료 과목·긴급 여부·위치·채널을 검사한다. 신청 접수는 매칭 성공을 뜻하지 않으며 응답의 `MATCHING`은 대기 상태다. 인증 정보에서 보호자를 식별하며 다른 보호자의 동물은 조회할 수 없는 동물과 같이 404로 처리한다. 동일한 멱등성 키와 입력의 재시도는 기존 결과를 반환하고, 동일 키에 다른 입력이면 409다.
 
@@ -47,8 +50,8 @@ Idempotency-Key: <요청별 고유 키>
 Content-Type: application/json
 
 {
-  "petId": "pet_01",
-  "medicalSubjectId": "subject_01",
+  "petId": "11111111-1111-4111-8111-111111111111",
+  "medicalSubjectId": "22222222-2222-4222-8222-222222222222",
   "isEmergency": false,
   "channel": "CHAT",
   "symptom": "상담 요청",
@@ -64,17 +67,9 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "consultationId": "consult_01",
-    "pet": {
-      "petId": "pet_01",
-      "name": "루이"
-    },
-    "veterinarian": null,
-    "channel": "CHAT",
+    "requestId": "33333333-3333-4333-8333-333333333333",
     "status": "MATCHING",
-    "requestedAt": "2026-11-19T10:00:00+09:00",
-    "symptom": "상담 요청",
-    "matchedAt": null
+    "requestedAt": "2026-11-19T01:00:00Z"
   }
 }
 ```
@@ -140,18 +135,20 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /matching-service/api/consultations/{consultationId}/matching`
+### `GET /matching-service/api/consultations/{requestId}/matching` (제안)
 
 | 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
 | --- | --- | --- | --- | --- | --- | --- |
-| 매칭 진행·결과 | `GET /matching-service/api/consultations/{consultationId}/matching` | `GET /api/consultations/{consultationId}/matching` | 없음 | `MatchingStatus`, 200 | 404 NOT_FOUND | CON-02·CON-05 |
+| 매칭 진행·결과 | `GET /matching-service/api/consultations/{requestId}/matching` | `GET /api/consultations/{requestId}/matching` | 신청 응답의 `requestId` (UUID) | `MatchingStatus`, 200 | 400 VALIDATION_ERROR, 401 AUTHENTICATION_REQUIRED, 404 NOT_FOUND | CON-02·CON-05 |
 
-`elapsedSeconds`는 요청 접수 이후 서버 기준 경과 시간이고, `expiresAt`은 확정된 기한이 없으면 `null`이다. `MATCHING`에서는 수의사가 `null`이며 `MATCHED`에서는 확정된 수의사와 병원 정보를 반환한다. `CANCELLED`와 `EXPIRED`는 각각 취소와 미매칭 종료를 나타낸다. 상태값은 외부 응답 초안이며 내부 저장 상태는 D18에서 정한다.
+이 경로·응답·오류는 [매칭 서비스 이슈 #23](https://github.com/louie-kury/JYJ-matching-service/issues/23)의 제안이며 최종 구현 전이다. 인증된 보호자 본인의 요청만 조회하고 타인의 요청과 없는 요청은 같은 404로 처리한다. 저장소 장애를 404로 바꾸지 않으며 구체적인 오류 응답은 구현 시 확인한다.
+
+`elapsedSeconds`는 접수 이후 서버 기준 경과 시간의 제안이다. 현재 신청 저장 구현은 요청 시각으로부터 60초 후 기한을 저장하지만, 자동 만료 처리 책임과 조회 시 전이 여부는 미정이다. 기한이 지났다는 사실만으로 상태가 `EXPIRED`로 바뀌었다고 가정하지 않는다. `MATCHED`에서 수의사·병원 이름의 제공처와 미연동 시 응답도 미정이다. 아래 `veterinarian: null`은 매칭 대기 예시이며 최종 필드 계약이 아니다.
 
 요청 예시:
 
 ```http
-GET /matching-service/api/consultations/consult_01/matching HTTP/1.1
+GET /matching-service/api/consultations/33333333-3333-4333-8333-333333333333/matching HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -160,10 +157,10 @@ Authorization: Bearer <액세스 토큰>
 ```json
 {
   "data": {
-    "consultationId": "consult_01",
+    "requestId": "33333333-3333-4333-8333-333333333333",
     "status": "MATCHING",
-    "requestedAt": "2026-11-19T10:00:00+09:00",
-    "expiresAt": null,
+    "requestedAt": "2026-11-19T01:00:00Z",
+    "expiresAt": "2026-11-19T01:01:00Z",
     "elapsedSeconds": 0,
     "veterinarian": null
   }
