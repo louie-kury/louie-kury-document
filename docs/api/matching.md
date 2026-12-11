@@ -151,38 +151,39 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /matching-service/api/consultations/{consultationId}`
+### `GET /matching-service/api/consultations/{requestId}` — 구현 작업본
 
-| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- | --- |
-| 상담 상세 | `GET /matching-service/api/consultations/{consultationId}` | `GET /api/consultations/{consultationId}` | 없음 | `ConsultationDetail`, 200 | 404 NOT_FOUND | CON-04 |
+[매칭 서비스 PR #32](https://github.com/louie-kury/JYJ-matching-service/pull/32) 기준이며 머지·배포를 뜻하지 않는다. Gateway 경로와 실제 연동은 확인 전이다.
 
-요청 예시:
+| 기능 | Gateway 요청 경로 | 서비스 경로 | 성공 | 주요 오류 |
+| --- | --- | --- | --- | --- |
+| 본인 매칭 요청 상세 | `GET /matching-service/api/consultations/{requestId}` | `GET /api/consultations/{requestId}` | 아래 데이터, 200 | 400 VALIDATION_ERROR, 401 AUTHENTICATION_REQUIRED, 404 NOT_FOUND |
 
-```http
-GET /matching-service/api/consultations/consult_01 HTTP/1.1
-Authorization: Bearer <액세스 토큰>
-```
-
-응답 예시 (`200`):
+신청 응답의 요청 UUID를 사용한다. 내부 인증과 Bearer 인증이 필요하며 타인의 요청과 없는 요청은 같은 404다. 유효하지 않은 UUID는 400이다. 조회 시 DB 시각 기준 기한에 도달한 `MATCHING`은 응답에 `EXPIRED`로 표시하지만 저장 상태는 변경하지 않는다.
 
 ```json
 {
   "data": {
-    "consultationId": "consult_01",
-    "pet": {
-      "petId": "pet_01",
-      "name": "루이"
-    },
-    "veterinarian": null,
+    "requestId": "33333333-3333-4333-8333-333333333333",
+    "petId": "11111111-1111-4111-8111-111111111111",
+    "medicalSubjectId": "22222222-2222-4222-8222-222222222222",
     "channel": "CHAT",
+    "emergency": false,
+    "latitude": 37.5,
+    "longitude": 127.0,
+    "symptom": null,
     "status": "MATCHING",
-    "requestedAt": "2026-11-19T10:00:00+09:00",
-    "symptom": "상담 요청",
-    "matchedAt": null
+    "requestedAt": "2026-11-19T01:00:00Z",
+    "expiresAt": "2026-11-19T01:01:00Z",
+    "veterinarianId": null,
+    "hospitalId": null,
+    "petName": "루이",
+    "petNameAvailability": "AVAILABLE"
   }
 }
 ```
+
+`petName`은 신청 시 저장한 이름이며 기존 데이터에 이름이 없으면 `null`과 `UNAVAILABLE`을 반환한다. 미배정 수의사·병원 ID는 `null`이다. 실제 상담 이력, 상담일지·첨부 및 수의사·병원 이름은 포함하지 않는다. 매칭 DB에 목록 기능의 `pet_name_snapshot` 컬럼이 준비돼야 한다.
 
 ### `GET /matching-service/api/consultations/{requestId}/matching` (제안)
 
