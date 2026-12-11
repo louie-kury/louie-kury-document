@@ -328,18 +328,20 @@ Idempotency-Key: <요청별 고유 키>
 }
 ```
 
-### `GET /matching-service/api/consultations/{consultationId}/veterinarian`
+### `GET /matching-service/api/consultations/{requestId}/veterinarian` — 구현 작업본
 
 | 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
 | --- | --- | --- | --- | --- | --- | --- |
-| 매칭 상대 정보 | `GET /matching-service/api/consultations/{consultationId}/veterinarian` | `GET /api/consultations/{consultationId}/veterinarian` | 없음 | `VeterinarianInfo`, 200 | 404 NOT_FOUND, 409 STATE_CONFLICT, 503 UPSTREAM_UNAVAILABLE | VET-01 |
+| 매칭 상대 정보 | `GET /matching-service/api/consultations/{requestId}/veterinarian` | `GET /api/consultations/{requestId}/veterinarian` | 매칭 요청 UUID | `VeterinarianInfo`, 200 | 400 VALIDATION_ERROR, 401 인증 실패, 404 NOT_FOUND, 409 STATE_CONFLICT, 500 서버 오류, 503 UPSTREAM_UNAVAILABLE | VET-01 |
 
-매칭이 확정되기 전에는 409를 반환한다. 확정 후 상대 정보 제공 서비스의 장애는 503으로 구분한다. 표시하는 수의사와 실제 상담 상대는 같아야 한다.
+Bearer 토큰과 Gateway 내부 인증이 필요하며 요청한 보호자 본인만 조회할 수 있다. `requestId`는 상담 ID가 아닌 매칭 요청 UUID다. 타인의 요청과 없는 요청은 동일하게 404로 처리한다. `MATCHED`가 아닌 요청은 409, 확정된 요청에 배정 ID가 없으면 500이다.
+
+저장된 배정 수의사·병원 UUID를 사용해 `svc_clinic` DB의 현재 이름을 읽는다. 수의사의 현재 소속으로 병원을 추정하거나 이름의 과거 스냅샷을 반환하지 않는다. 수의사·병원 정보가 없거나 DB 조회가 실패하면 503을 반환한다. 실제 clinic DB 스키마·권한 및 Gateway 연동은 미검증이다. 표시하는 수의사와 실제 상담 상대가 같아야 하지만 상담 생성·연결이 아직 없어 일치 여부는 검증하지 못했다.
 
 요청 예시:
 
 ```http
-GET /matching-service/api/consultations/consult_01/veterinarian HTTP/1.1
+GET /matching-service/api/consultations/11111111-1111-4111-8111-111111111111/veterinarian HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 ```
 
@@ -348,10 +350,10 @@ Authorization: Bearer <액세스 토큰>
 ```json
 {
   "data": {
-    "veterinarianId": "vet_01",
+    "veterinarianId": "22222222-2222-4222-8222-222222222222",
     "name": "수의사",
     "hospital": {
-      "hospitalId": "hospital_01",
+      "hospitalId": "33333333-3333-4333-8333-333333333333",
       "name": "동물병원"
     }
   }
