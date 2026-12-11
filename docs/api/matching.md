@@ -2,7 +2,7 @@
 
 **담당 서비스 (Eureka 등록명 · Gateway 라우트 ID)** `matching-service`. [서비스 ID와 Gateway 매칭](README.md#서비스-id와-gateway-매칭)
 
-진료과목 목록과 상담 신청 응답은 현재 서비스 구현을 반영한다. 그 밖의 내용은 **후순위 설계 초안**이다. [PRD](../prd.md)의 `CON-01`~`CON-05`, `VET-01`과 요구사항정의서 `(필수3)요구사항정의서` 42~48행을 근거로 한다.
+진료과목 목록과 상담 신청 응답은 현재 서비스 구현을 반영하며, 매칭 취소는 서비스 PR #28의 구현을 반영한다. 그 밖의 내용은 **후순위 설계 초안**이다. [PRD](../prd.md)의 `CON-01`~`CON-05`, `VET-01`과 요구사항정의서 `(필수3)요구사항정의서` 42~48행을 근거로 한다.
 
 [공통 계약](README.md)을 적용한다. 아래 모델은 성공 응답 `data`이며 모든 ID는 문자열이다. 구현 상태를 명시하지 않은 HTTP 경로·상태 코드·내부 상태의 영문 표기는 설계안이다. 가용 정보·수락·상담 연결의 외부 제공 계약은 `D04`~`D07`·`D17`에서 확인한다.
 
@@ -15,6 +15,7 @@
 | VeterinarianInfo | `veterinarianId:string`, `name:string`, `hospital:{hospitalId:string,name:string}` |
 | ConsultationItem | `consultationId:string`, `pet:{petId:string,name:string}`, `veterinarian:VeterinarianInfo?`, `channel:string`, `status:string`, `requestedAt:datetime` |
 | ConsultationDetail | ConsultationItem + `symptom:string?`, `matchedAt:datetime?` |
+| MatchingCancellation | `requestId:string`, `status:CANCELLED` |
 | MatchingStatus (제안) | `requestId:string`, `status:string`, `requestedAt:datetime`, `expiresAt:datetime?`, `elapsedSeconds:integer`, `veterinarian:VeterinarianInfo?` |
 | Connection | `connectionId:string`, `channel:string`, `status:string`, `expiresAt:datetime?`, `access:{url:string?,token:string?}` |
 | EndAcceptance | `actionId:string`, `consultationId:string`, `status:ACCEPTED`, `requestedAt:datetime` |
@@ -29,7 +30,7 @@
 
 모든 API는 Bearer 인증이 필요하다. 상담 관련 API의 본인 접근 범위는 아래 설계안을 따른다.
 
-신청 응답의 `requestId`는 매칭 요청 UUID다. `consultationId`는 상담의 식별자이며 둘이 같다고 가정하지 않는다. [상담 ERD](../erd/svc_care.md)의 `consultation.request_uuid`는 nullable이고 외래키가 아니며, 상담 생성 시점과 두 식별자의 연결 계약은 미정이다. 구독·취소 등 아래 상담 API의 `consultationId`를 신청의 `requestId`로 사용할 수 있는지도 미정이다.
+신청 응답의 `requestId`는 매칭 요청 UUID다. `consultationId`는 상담의 식별자이며 둘이 같다고 가정하지 않는다. [상담 ERD](../erd/svc_care.md)의 `consultation.request_uuid`는 nullable이고 외래키가 아니며, 상담 생성 시점과 두 식별자의 연결 계약은 미정이다. 매칭 취소는 신청의 `requestId`를 사용한다. 구독 등 다른 상담 API의 `consultationId`와 신청의 `requestId`의 연결은 미정이다.
 
 매칭 상태 조회는 신청의 `requestId`를 사용하는 제안이며 아직 구현되지 않았다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 401, 존재하지 않거나 본인 자원이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
 
@@ -221,24 +222,23 @@ event: <이벤트_유형>
 data: {"eventId":"event_01","type":"<이벤트_유형>","consultationId":"consult_01","occurredAt":"2026-11-19T10:00:00+09:00","data":{}}
 ```
 
-### `POST /matching-service/api/consultations/{consultationId}/cancellation`
+### `POST /matching-service/api/consultations/{requestId}/cancellation`
+
+매칭 서비스 [PR #28](https://github.com/louie-kury/JYJ-matching-service/pull/28)의 구현을 반영한다. 실제 Gateway·MySQL 연동과 배포 확인은 별도다.
 
 | 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
 | --- | --- | --- | --- | --- | --- | --- |
-| 상담 취소 | `POST /matching-service/api/consultations/{consultationId}/cancellation` | `POST /api/consultations/{consultationId}/cancellation` | Body `{reason?:string}` | `ConsultationDetail`, 200 | 404 NOT_FOUND, 409 STATE_CONFLICT | CON-02·CON-04 |
+| 매칭 요청 취소 | `POST /matching-service/api/consultations/{requestId}/cancellation` | `POST /api/consultations/{requestId}/cancellation` | 신청 응답의 `requestId` (UUID), 본문 없음 | `MatchingCancellation`, 200 | 400 VALIDATION_ERROR, 401 AUTHENTICATION_REQUIRED, 404 NOT_FOUND, 409 STATE_CONFLICT | CON-02 |
 
-보호자는 매칭 대기 중 취소할 수 있다. 같은 취소를 다시 요청하면 기존 취소 결과를 반환한다. 취소와 수락·만료가 경합할 때는 확정된 상태에 따라 처리하며, 이미 취소·만료된 상담은 늦은 수락으로 연결하지 않는다. 매칭 후 취소는 D04·D17 확정 전까지 허용을 보장하지 않는다.
+인증된 보호자 본인의 매칭 대기 요청만 취소한다. Gateway 내부 인증 정보도 필요하다. 존재하지 않는 요청과 타인의 요청은 동일하게 404다. 비어 있지 않은 본문은 400이며 취소 사유는 받지 않는다.
+
+DB 시각 기준 기한 전인 `MATCHING` 요청은 `CANCELLED`로 변경한다. 이미 `CANCELLED`인 요청을 재시도하면 같은 성공 결과를 반환한다. `MATCHED`·`EXPIRED` 요청은 409다. 기한에 도달했거나 지난 `MATCHING` 요청은 `EXPIRED`로 저장한 뒤 409를 반환한다. 취소와 수락·만료 경합은 DB 상태 전이에서 처리한다. 실제 외부 수락 연동과 취소 이벤트 발행은 구현 범위 밖이며 매칭 후 상담 취소는 D04·D17 확정 전이다.
 
 요청 예시:
 
 ```http
-POST /matching-service/api/consultations/consult_01/cancellation HTTP/1.1
+POST /matching-service/api/consultations/33333333-3333-4333-8333-333333333333/cancellation HTTP/1.1
 Authorization: Bearer <액세스 토큰>
-Content-Type: application/json
-
-{
-  "reason": "일정 변경"
-}
 ```
 
 응답 예시 (`200`):
@@ -246,17 +246,8 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "consultationId": "consult_01",
-    "pet": {
-      "petId": "pet_01",
-      "name": "루이"
-    },
-    "veterinarian": null,
-    "channel": "CHAT",
-    "status": "CANCELLED",
-    "requestedAt": "2026-11-19T10:00:00+09:00",
-    "symptom": "상담 요청",
-    "matchedAt": null
+    "requestId": "33333333-3333-4333-8333-333333333333",
+    "status": "CANCELLED"
   }
 }
 ```
