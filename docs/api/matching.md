@@ -36,7 +36,7 @@ Gateway 내부 인증 정보와 Bearer의 계정 UUID를 검증하고 `svc_clini
 | MatchingStatus (제안) | `requestId:string`, `status:string`, `requestedAt:datetime`, `expiresAt:datetime?`, `elapsedSeconds:integer`, `veterinarian:VeterinarianInfo?` |
 | Connection | `connectionId:string`, `channel:string`, `status:string`, `expiresAt:datetime?`, `access:{url:string?,token:string?}` |
 | EndAcceptance | `actionId:string`, `consultationId:string`, `status:ACCEPTED`, `requestedAt:datetime` |
-| ConsultationEvent | `eventId:string`, `type:string`, `consultationId:string`, `occurredAt:datetime`, `data:object` |
+| MatchingStreamStatus | `requestId:string`, `status:string`, `requestedAt:datetime`, `expiresAt:datetime`, `elapsedSeconds:integer`, `veterinarianId:string?`, `hospitalId:string?` |
 
 - `medicalSubjectId`와 `isEmergency`는 ERD의 필수 진료 과목과 긴급 여부를 위한 API 입력 제안이다. `symptom`은 선택 메모이며 최대 200자다. 증상 선택 목록의 입력과 위치 권한 거부 시 대체 입력은 확정 전이다.
 - 외부 응답과 DB enum을 그대로 노출하지 않는다. 화면 상태의 코드 초안은 `MATCHING`, `MATCHED`, `CONNECTING`, `IN_PROGRESS`, `ENDED`, `COMPLETED`, `CANCELLED`, `EXPIRED`, `CONNECTION_FAILED`다. `ENDED`와 `COMPLETED`의 구분·전이 조건은 `D04`에서 정한다.
@@ -47,7 +47,7 @@ Gateway 내부 인증 정보와 Bearer의 계정 UUID를 검증하고 `svc_clini
 
 모든 API는 Bearer 인증이 필요하다. 상담 관련 API의 본인 접근 범위는 아래 설계안을 따른다.
 
-신청 응답의 `requestId`는 매칭 요청 UUID다. `consultationId`는 상담의 식별자이며 둘이 같다고 가정하지 않는다. [상담 ERD](../erd/svc_care.md)의 `consultation.request_uuid`는 nullable이고 외래키가 아니며, 상담 생성 시점과 두 식별자의 연결 계약은 미정이다. 매칭 취소는 신청의 `requestId`를 사용한다. 구독 등 다른 상담 API의 `consultationId`와 신청의 `requestId`의 연결은 미정이다.
+신청 응답의 `requestId`는 매칭 요청 UUID다. `consultationId`는 상담의 식별자이며 둘이 같다고 가정하지 않는다. [상담 ERD](../erd/svc_care.md)의 `consultation.request_uuid`는 nullable이고 외래키가 아니며, 상담 생성 시점과 두 식별자의 연결 계약은 미정이다. 매칭 취소와 매칭 상태 구독은 신청의 `requestId`를 사용한다. 다른 상담 API의 `consultationId`와 신청의 `requestId`의 연결은 미정이다.
 
 매칭 상태 조회는 신청의 `requestId`를 사용하는 제안이며 아직 구현되지 않았다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 401, 존재하지 않거나 본인 자원이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
 
@@ -217,28 +217,30 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `GET /matching-service/api/consultations/{consultationId}/stream`
+### `GET /matching-service/api/consultations/{requestId}/stream`
 
-| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
+아래 계약은 [매칭 서비스 PR #39](https://github.com/louie-kury/JYJ-matching-service/pull/39)의 구현 작업본을 기준으로 한다. 이 PR은 아직 병합되지 않았으며 실제 배포와 Gateway 연동은 확인되지 않았다.
+
+| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공·상태 | 주요 오류 | PRD |
 | --- | --- | --- | --- | --- | --- | --- |
-| 매칭·상담 상태 구독 | `GET /matching-service/api/consultations/{consultationId}/stream` | `GET /api/consultations/{consultationId}/stream` | Header `Last-Event-ID?:string` | `ConsultationEvent` 스트림, 200 | 404 NOT_FOUND, 503 UPSTREAM_UNAVAILABLE | CON-02·CON-05 |
+| 매칭 상태 구독 | `GET /matching-service/api/consultations/{requestId}/stream` | `GET /api/consultations/{requestId}/stream` | 신청 응답의 `requestId` (UUID) | `status` 이벤트 스트림, 200 | 400 VALIDATION_ERROR, 401 AUTHENTICATION_REQUIRED, 404 NOT_FOUND, 500 INTERNAL_SERVER_ERROR, 503 UPSTREAM_UNAVAILABLE | CON-02·CON-05 |
 
-구독은 신청한 보호자 본인만 가능하다. 연결이 끊긴 뒤에는 매칭 상태 조회 API로 최신 상태를 확인한다. `Last-Event-ID`의 재전송 보장과 이벤트 유형은 D17에서 정하며, 현재 예시만으로 이벤트 유실이 없다고 가정하지 않는다.
-
-요청 예시:
+구독은 신청한 보호자 본인만 가능하며 타인의 요청과 없는 요청은 동일한 404다. Gateway 내부 인증과 Bearer 토큰이 필요하다. 최초로 현재 상태를 보낸 뒤 `MATCHING` 상태에 대해 DB를 약 1초 간격으로 조회하여 변경을 보낸다. 만료 시각이 지난 대기는 DB 상태를 바꾸지 않고 `EXPIRED`로 표시한다. `MATCHED`, `CANCELLED`, `EXPIRED`를 보낸 뒤 연결을 종료한다. 구독 하나당 조회마다 단일 SELECT를 실행하며 지연은 DB와 서버 부하에 따라 달라질 수 있다. 스트림 연결 전에 발생한 오류는 `application/json` 공통 오류 응답으로 반환한다.
 
 ```http
-GET /matching-service/api/consultations/consult_01/stream HTTP/1.1
+GET /matching-service/api/consultations/33333333-3333-4333-8333-333333333333/stream HTTP/1.1
 Authorization: Bearer <액세스 토큰>
+Accept: text/event-stream
 ```
 
-응답 예시 (`200 text/event-stream`, 이벤트 유형은 미정):
+응답 예시 (`200 text/event-stream`, JSON 래퍼 없음):
 
 ```text
-id: event_01
-event: <이벤트_유형>
-data: {"eventId":"event_01","type":"<이벤트_유형>","consultationId":"consult_01","occurredAt":"2026-11-19T10:00:00+09:00","data":{}}
+event: status
+data: {"requestId":"33333333-3333-4333-8333-333333333333","status":"MATCHING","requestedAt":"2026-11-19T01:00:00Z","expiresAt":"2026-11-19T01:01:00Z","elapsedSeconds":0,"veterinarianId":null,"hospitalId":null}
 ```
+
+인스턴스당 연결은 최대 32개이며 최대 60초 또는 Bearer·내부 토큰 만료 중 빠른 시각까지 유지한다. 상태 변화가 없으면 약 15초마다 heartbeat 주석을 보낸다. 오류나 연결 종료 후에는 인증을 갱신하고 상태 조회 API로 최신 상태를 확인한 뒤 다시 연결한다. 이벤트 이력 및 `Last-Event-ID` 재생은 지원하지 않으며 연결이 끊긴 동안의 모든 변화를 보장하지 않는다. 상담 연결·진행·종료 상태는 제공하지 않는다. 실제 Gateway 스트리밍·시간 제한과 배포 DB·다중 인스턴스·부하 검증은 별도로 필요하다.
 
 ### `POST /matching-service/api/consultations/{requestId}/cancellation`
 
@@ -360,9 +362,9 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### 상담 상태 구독 처리
+### 매칭 상태 구독 처리
 
-상태 구독은 SSE 방식의 설계 제안이며 `D17`의 전달 방식 확정 후 적용한다. 스트림은 JSON 래퍼를 사용하지 않으며 `id`에 `eventId`, `event`에 `type`, `data`에 ConsultationEvent JSON을 보낸다. 연결 이후 오류·종료·재연결 계약은 전달 채널과 함께 확정한다. Bearer 헤더를 지원하는 클라이언트 수신 방식을 정하고 접근 토큰을 URL 쿼리로 전달하지 않는다.
+스트림은 `status` 이벤트의 `data`에 매칭 요청 현재 상태를 보낸다. JSON 래퍼·이벤트 재생은 없으며 Bearer 헤더를 지원하는 클라이언트를 사용하고 접근 토큰을 URL 쿼리로 전달하지 않는다. 연결 종료 후 상태를 재조회하고 재연결한다. 상담 상태 제공과 신청·상담 식별자 연결은 별도 계약이 필요하다.
 
 ## 신청·매칭 처리
 
