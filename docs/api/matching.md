@@ -293,7 +293,7 @@ Authorization: Bearer <액세스 토큰>
 
 ### `POST /matching-service/api/consultations/{consultationId}/termination`
 
-**미구현 설계 초안:** 아래 경로와 응답은 확정된 계약이 아니다. 권한·상태·종료 실행 및 결과 확인은 [상담 종료 정책과 API 검토안](consultation-termination.md)에서 정리한다. 매칭 상태 스트림은 상담 종료 상태를 제공하지 않는다.
+**미구현 설계 초안:** 아래 경로와 응답은 확정된 계약이 아니다. 보호자와 배정 수의사의 종료 요청과 준비 상태의 종료가 허용된다. 권한·상태·종료 실행 및 결과 확인의 구체 계약은 [상담 종료 API 계약 제안](consultation-termination.md)에서 정리한다. 매칭 상태 스트림은 상담 종료 상태를 제공하지 않는다.
 
 | 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -302,7 +302,7 @@ Authorization: Bearer <액세스 토큰>
 요청 예시:
 
 ```http
-POST /matching-service/api/consultations/consult_01/termination HTTP/1.1
+POST /matching-service/api/consultations/22222222-2222-4222-8222-222222222222/termination HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 ```
@@ -312,8 +312,8 @@ Idempotency-Key: <요청별 고유 키>
 ```json
 {
   "data": {
-    "actionId": "action_01",
-    "consultationId": "consult_01",
+    "actionId": "33333333-3333-4333-8333-333333333333",
+    "consultationId": "22222222-2222-4222-8222-222222222222",
     "status": "ACCEPTED",
     "requestedAt": "2026-11-19T10:00:00+09:00"
   }
