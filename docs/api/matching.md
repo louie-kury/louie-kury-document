@@ -293,6 +293,8 @@ Authorization: Bearer <액세스 토큰>
 
 ### `POST /matching-service/api/consultations/{consultationId}/termination`
 
+**미구현 설계 초안:** 아래 경로와 응답은 확정된 계약이 아니다. 보호자와 배정 수의사의 종료 요청과 준비 상태의 종료가 허용된다. 권한·상태·종료 실행 및 결과 확인의 구체 계약은 [상담 종료 API 계약 제안](consultation-termination.md)에서 정리한다. 매칭 상태 스트림은 상담 종료 상태를 제공하지 않는다.
+
 | 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
 | --- | --- | --- | --- | --- | --- | --- |
 | 상담 종료 요청 | `POST /matching-service/api/consultations/{consultationId}/termination` | `POST /api/consultations/{consultationId}/termination` | Header `Idempotency-Key`, 본문 없음 | `EndAcceptance`, 202 | 404 NOT_FOUND, 409 STATE_CONFLICT·IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-03·CON-04 |
@@ -300,7 +302,7 @@ Authorization: Bearer <액세스 토큰>
 요청 예시:
 
 ```http
-POST /matching-service/api/consultations/consult_01/termination HTTP/1.1
+POST /matching-service/api/consultations/22222222-2222-4222-8222-222222222222/termination HTTP/1.1
 Authorization: Bearer <액세스 토큰>
 Idempotency-Key: <요청별 고유 키>
 ```
@@ -310,8 +312,8 @@ Idempotency-Key: <요청별 고유 키>
 ```json
 {
   "data": {
-    "actionId": "action_01",
-    "consultationId": "consult_01",
+    "actionId": "33333333-3333-4333-8333-333333333333",
+    "consultationId": "22222222-2222-4222-8222-222222222222",
     "status": "ACCEPTED",
     "requestedAt": "2026-11-19T10:00:00+09:00"
   }
@@ -375,7 +377,7 @@ Authorization: Bearer <액세스 토큰>
 
 - 취소는 매칭 대기 중 보호자에게 허용한다. 같은 취소 재시도는 기존 취소 결과를 반환한다. 매칭 후 허용 시점은 `D04`·`D17`을 확정한 뒤 적용하며 허용되지 않는 현재 상태에는 409를 반환한다.
 - 연결 요청은 매칭된 본인 상담에 한정한다. 같은 키의 재시도로 새 세션을 여러 개 만들지 않는다. 외부 생성 성공 후 내부 저장 실패가 생기면 기존 세션을 재사용하거나 정리·재처리할 수 있게 식별자를 기록한다.
-- 종료 요청 접수 202는 연결 종료의 성공 확정을 뜻하지 않는다. 실제 종료 이벤트·업무 완료 상태는 상세 조회·스트림으로 확인한다. 종료 이벤트가 중복되어도 종료 시각·완료 상태를 중복 반영하거나 되돌리지 않는다.
+- 종료 요청 접수 202는 연결 종료의 성공 확정을 뜻하지 않는다. 실제 종료 결과를 확인하는 상세 조회·스트림은 아직 확정되거나 구현되지 않았다. 종료 이벤트가 중복되어도 종료 시각·완료 상태를 중복 반영하거나 되돌리지 않아야 한다.
 - 외부 연결이 성립하지 않았으면 정상 완료로 표시하지 않는다. 연결 실패를 기록하고 재연결 안내를 제공한다. 연결 정보와 토큰은 상담 당사자만 받을 수 있다.
 - 상담 신청에는 이미지를 첨부하지 않는다. 상담 중 채팅에서는 이미지를 주고받을 수 있으며 전송·접근·보관 계약은 별도 확정한다.
 
