@@ -4,7 +4,7 @@
 
 진료과목 목록과 상담 신청 응답은 현재 서비스 구현을 반영하며, 매칭 취소는 서비스 PR #28의 구현을 반영한다. 그 밖의 내용은 **후순위 설계 초안**이다. [PRD](../prd.md)의 `CON-01`~`CON-05`, `VET-01`과 요구사항정의서 `(필수3)요구사항정의서` 42~48행을 근거로 한다.
 
-[공통 계약](README.md)을 적용한다. 아래 모델은 성공 응답 `data`이며 모든 ID는 문자열이다. 구현 상태를 명시하지 않은 HTTP 경로·상태 코드·내부 상태의 영문 표기는 설계안이다. 가용 정보·수락의 매칭 서비스 작업본은 아래 절에 별도 표기하고, 상담 연결 등 나머지 제공 계약은 `D04`~`D07`·`D17`에서 확인한다.
+[공통 계약](README.md)을 적용한다. 아래 모델은 성공 응답 `data`이며 모든 ID는 문자열이다. 구현 상태를 명시하지 않은 HTTP 경로·상태 코드·내부 상태의 영문 표기는 설계안이다. 가용 정보·수락과 상담 연결의 매칭 서비스 작업본은 아래 절에 별도 표기하고, 미정 제공 계약은 `D04`~`D07`·`D17`에서 확인한다.
 
 ## 수의사 매칭 제안·수락 — 구현 작업본
 
@@ -21,7 +21,7 @@ Gateway 내부 인증 정보와 Bearer의 계정 UUID를 검증하고 `svc_clini
 
 실행 전 실제 매칭 스키마와 같은 MySQL 인스턴스의 `svc_clinic` 읽기·잠금 권한을 확인하고 필요한 테이블을 별도로 준비해야 한다. 자동 마이그레이션은 없다. 구체적인 SQL과 버전별 권한은 [서비스 README](https://github.com/louie-kury/JYJ-matching-service/blob/feat/33-vet-availability-acceptance/README.md)를 참조한다. 활성 배정 유일 제약은 이 매칭 DB 테이블을 거치는 배정만 보호한다. 다른 서비스의 독립 배정은 보장하지 않는다.
 
-상담 생성·연결·종료와 종료 후 배정 해제는 후속 작업이다. 현재 활성 배정은 자동 해제되지 않으므로 한 번 수락한 수의사는 다시 배정되지 않는다. 이 구현은 실제 상담 연결이나 종료가 완료됐다는 의미가 아니다.
+상담 생성·연결은 별도의 PR #42 작업본이며, 상담 종료와 종료 후 배정 해제는 후속 작업이다. 현재 활성 배정은 자동 해제되지 않으므로 한 번 수락한 수의사는 다시 배정되지 않는다. 이 구현은 실제 상담 연결이나 종료가 완료됐다는 의미가 아니다.
 
 ## 데이터 모델
 
@@ -34,22 +34,23 @@ Gateway 내부 인증 정보와 Bearer의 계정 UUID를 검증하고 `svc_clini
 | ConsultationDetail | ConsultationItem + `symptom:string?`, `matchedAt:datetime?` |
 | MatchingCancellation | `requestId:string`, `status:CANCELLED` |
 | MatchingStatus (제안) | `requestId:string`, `status:string`, `requestedAt:datetime`, `expiresAt:datetime?`, `elapsedSeconds:integer`, `veterinarian:VeterinarianInfo?` |
-| Connection | `connectionId:string`, `channel:string`, `status:string`, `expiresAt:datetime?`, `access:{url:string?,token:string?}` |
+| Connection (PR #42 작업본) | `consultationId:string`, `channel:CHAT 또는 VIDEO`, `status:PREPARED 또는 READY`, `serverUrl:string?`, `participantToken:string?` |
+| ChatMessage (PR #42 작업본) | `id:string`, `sequence:integer`, `senderId:string`, `text:string`, `createdAt:datetime` |
 | EndAcceptance | `actionId:string`, `consultationId:string`, `status:ACCEPTED`, `requestedAt:datetime` |
 | MatchingStreamStatus | `requestId:string`, `status:string`, `requestedAt:datetime`, `expiresAt:datetime`, `elapsedSeconds:integer`, `veterinarianId:string?`, `hospitalId:string?` |
 
 - `medicalSubjectId`와 `isEmergency`는 ERD의 필수 진료 과목과 긴급 여부를 위한 API 입력 제안이다. `symptom`은 선택 메모이며 최대 200자다. 증상 선택 목록의 입력과 위치 권한 거부 시 대체 입력은 확정 전이다.
 - 외부 응답과 DB enum을 그대로 노출하지 않는다. 화면 상태의 코드 초안은 `MATCHING`, `MATCHED`, `CONNECTING`, `IN_PROGRESS`, `ENDED`, `COMPLETED`, `CANCELLED`, `EXPIRED`, `CONNECTION_FAILED`다. `ENDED`와 `COMPLETED`의 구분·전이 조건은 `D04`에서 정한다.
 - 매칭 전 수의사·병원 정보는 `null`이다.
-- Connection의 외부 접속 정보는 채팅·화상 업체 계약에 따라 구체화한다. 임의 URL·토큰을 본문으로 받아 연결 대상으로 신뢰하지 않는다.
+- Connection의 화상 접속 정보는 서버가 발급한다. 임의 URL·토큰을 본문으로 받아 연결 대상으로 신뢰하지 않는다.
 
 ## 엔드포인트
 
 모든 API는 Bearer 인증이 필요하다. 상담 관련 API의 본인 접근 범위는 아래 설계안을 따른다.
 
-신청 응답의 `requestId`는 매칭 요청 UUID다. `consultationId`는 상담의 식별자이며 둘이 같다고 가정하지 않는다. [상담 ERD](../erd/svc_care.md)의 `consultation.request_uuid`는 nullable이고 외래키가 아니며, 상담 생성 시점과 두 식별자의 연결 계약은 미정이다. 매칭 취소와 매칭 상태 구독은 신청의 `requestId`를 사용한다. 다른 상담 API의 `consultationId`와 신청의 `requestId`의 연결은 미정이다.
+신청 응답의 `requestId`는 매칭 요청 UUID다. `consultationId`는 상담의 식별자이며 둘이 같다고 가정하지 않는다. [상담 ERD](../erd/svc_care.md)의 `consultation.request_uuid`는 nullable이고 외래키가 아니며, PR #42 작업본은 요청별 상담을 생성·재사용하고 두 식별자를 연결한다. 매칭 취소와 매칭 상태 구독은 신청의 `requestId`를 사용한다. 상담 연결 및 메시지 API는 `requestId`를 사용하고 연결 응답으로 별도의 `consultationId`를 반환한다.
 
-매칭 상태 조회는 신청의 `requestId`를 사용하는 제안이며 아직 구현되지 않았다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 401, 존재하지 않거나 본인 자원이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근 범위는 별도 연동 계약에서 정한다.
+매칭 상태 조회는 신청의 `requestId`를 사용하는 제안이며 아직 구현되지 않았다. 신청·조회·취소와 구독은 요청한 보호자 본인에게만 허용하며, 인증 실패는 401, 존재하지 않거나 본인 자원이 아닌 경우는 404로 처리하는 설계안이다. 매칭된 수의사의 상담 접근은 아래 PR #42 작업본을 참고한다.
 
 ### `GET /matching-service/api/medical-subjects`
 
@@ -272,36 +273,23 @@ Authorization: Bearer <액세스 토큰>
 }
 ```
 
-### `POST /matching-service/api/consultations/{consultationId}/connections`
+### 상담 연결 및 텍스트 메시지 — 구현 작업본
 
-| 기능 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 입력 | 성공 data·상태 | 주요 오류 | PRD |
-| --- | --- | --- | --- | --- | --- | --- |
-| 상담 연결 | `POST /matching-service/api/consultations/{consultationId}/connections` | `POST /api/consultations/{consultationId}/connections` | Header `Idempotency-Key`, 본문 없음 | `Connection`, 201 | 404 NOT_FOUND, 409 STATE_CONFLICT·IDEMPOTENCY_CONFLICT, 503 UPSTREAM_UNAVAILABLE | CON-03 |
+[매칭 서비스 PR #42](https://github.com/louie-kury/JYJ-matching-service/pull/42)의 구현 기준이며 머지·배포된 API라는 뜻은 아니다. 아래 Gateway 경로는 라우트 적용을 전제로 하며 실제 Gateway 연동은 확인되지 않았다. 신청 ID `requestId`와 반환되는 상담 ID `consultationId`는 서로 다르다. Bearer 토큰과 Gateway 내부 인증이 필요하며 신청 보호자 또는 실제 배정된 수의사만 이용할 수 있다. 타인의 요청과 없는 요청은 동일하게 404다.
 
-요청 예시:
+| 기능 | Gateway 요청 경로 | 서비스 경로 | 입력 | 성공 응답 `data`·상태 | 주요 오류 |
+| --- | --- | --- | --- | --- | --- |
+| 상담 연결 준비 | `POST /matching-service/api/consultations/{requestId}/connections` | `POST /api/consultations/{requestId}/connections` | `Idempotency-Key`, 본문 없음 | `Connection`, 200 | 400 잘못된 입력, 401 인증 실패, 404 없음·타인, 409 상태·멱등 충돌, 503 저장소·설정 오류 |
+| 텍스트 전송 | `POST /matching-service/api/consultations/{requestId}/messages` | `POST /api/consultations/{requestId}/messages` | `Idempotency-Key`, JSON `{"text":"내용"}` | `ChatMessage`, 200 | 400 잘못된 입력, 401 인증 실패, 404 없음·권한 없음, 409 멱등 충돌, 503 저장 오류 |
+| 텍스트 조회 | `GET /matching-service/api/consultations/{requestId}/messages?after=0` | `GET /api/consultations/{requestId}/messages?after=0` | 선택 `after` 순번 | `ChatMessage[]`, 200 | 400 잘못된 입력, 401 인증 실패, 404 없음·권한 없음, 503 저장소 오류 |
 
-```http
-POST /matching-service/api/consultations/consult_01/connections HTTP/1.1
-Authorization: Bearer <액세스 토큰>
-Idempotency-Key: <요청별 고유 키>
-```
+연결은 `MATCHED` 요청의 상담과 채널별 방을 생성하거나 재사용한다. 요청 키는 공백 없는 출력 가능 ASCII 1~128자이며 계정별로 비교한다. 같은 계정·키를 다른 요청에 쓰면 409다. `VIDEO`는 `status: READY`, LiveKit 서버 주소와 해당 방·참가자로 제한된 5분 토큰을 반환한다. `CHAT`은 `status: PREPARED`, 서버 주소와 토큰은 null이다. 두 상태는 접속 준비만 뜻하며 두 사람의 실제 연결을 보장하지 않는다. 응답은 `Cache-Control: no-store`이고 재시도 시 방은 재사용하되 토큰은 달라질 수 있다.
 
-응답 예시 (`201`):
+메시지는 준비된 채팅방에만 보낼 수 있다. `text`는 공백만으로 구성될 수 없고 최대 4,000자다. 같은 방·보낸 사람·키와 같은 내용의 재전송은 기존 메시지를 반환하고 내용이 다르면 409다. 조회는 `after` 기본값 0 이후 순번 오름차순으로 최대 100건이다. 마지막 `sequence`를 다음 `after`로 전달해 폴링한다. 메시지 응답에도 `Cache-Control: no-store`가 적용된다. 이미지 첨부는 미구현이다.
 
-```json
-{
-  "data": {
-    "connectionId": "connection_01",
-    "channel": "CHAT",
-    "status": "CONNECTING",
-    "expiresAt": null,
-    "access": {
-      "url": null,
-      "token": null
-    }
-  }
-}
-```
+배포 전 매칭 DB와 같은 MySQL 인스턴스의 `svc_care`·`svc_clinic` 접근 권한 및 진료과 UUID 대응을 확인해야 한다. [서비스 SQL](https://github.com/louie-kury/JYJ-matching-service/blob/feat/40-consultation-connection/src/main/resources/sql/connection-schema.sql)의 사전 중복 검사와 적용·롤백 검토 후 멱등성 테이블 및 상담 요청별·화상 상담별 유일 제약을 준비한다. 자동 마이그레이션은 없다. 기존 중복은 임의 삭제하지 않는다. 채팅에는 트랜잭션을 지원하는 MongoDB replica set, 컬렉션 권한 및 [메시지 인덱스](https://github.com/louie-kury/JYJ-matching-service/blob/feat/40-consultation-connection/src/main/resources/sql/chat-mongodb-index.js)가 필요하다. LiveKit과 MongoDB 환경 설정은 [서비스 README](https://github.com/louie-kury/JYJ-matching-service/blob/feat/40-consultation-connection/README.md)를 따른다. 상담·방 저장 뒤 MongoDB 준비 확인이 실패할 수 있으며 재시도는 기존 상담·방을 재사용한다.
+
+격리 DB 검증과 실제 연동 검증은 구분한다. 실제 Gateway·배포 DB·LiveKit 및 두 참여자의 통신은 미검증이며, 연결 성립 확인·종료와 이미지 전송도 제공하지 않는다.
 
 ### `POST /matching-service/api/consultations/{consultationId}/termination`
 
@@ -338,7 +326,7 @@ Idempotency-Key: <요청별 고유 키>
 
 Bearer 토큰과 Gateway 내부 인증이 필요하며 요청한 보호자 본인만 조회할 수 있다. `requestId`는 상담 ID가 아닌 매칭 요청 UUID다. 타인의 요청과 없는 요청은 동일하게 404로 처리한다. `MATCHED`가 아닌 요청은 409, 확정된 요청에 배정 ID가 없으면 500이다.
 
-저장된 배정 수의사·병원 UUID를 사용해 `svc_clinic` DB의 현재 이름을 읽는다. 수의사의 현재 소속으로 병원을 추정하거나 이름의 과거 스냅샷을 반환하지 않는다. 수의사·병원 정보가 없거나 DB 조회가 실패하면 503을 반환한다. 실제 clinic DB 스키마·권한 및 Gateway 연동은 미검증이다. 표시하는 수의사와 실제 상담 상대가 같아야 하지만 상담 생성·연결이 아직 없어 일치 여부는 검증하지 못했다.
+저장된 배정 수의사·병원 UUID를 사용해 `svc_clinic` DB의 현재 이름을 읽는다. 수의사의 현재 소속으로 병원을 추정하거나 이름의 과거 스냅샷을 반환하지 않는다. 수의사·병원 정보가 없거나 DB 조회가 실패하면 503을 반환한다. 실제 clinic DB 스키마·권한 및 Gateway 연동은 미검증이다. 표시하는 수의사와 실제 상담 상대의 일치는 실제 연동에서 검증하지 못했다.
 
 요청 예시:
 
@@ -364,7 +352,7 @@ Authorization: Bearer <액세스 토큰>
 
 ### 매칭 상태 구독 처리
 
-스트림은 `status` 이벤트의 `data`에 매칭 요청 현재 상태를 보낸다. JSON 래퍼·이벤트 재생은 없으며 Bearer 헤더를 지원하는 클라이언트를 사용하고 접근 토큰을 URL 쿼리로 전달하지 않는다. 연결 종료 후 상태를 재조회하고 재연결한다. 상담 상태 제공과 신청·상담 식별자 연결은 별도 계약이 필요하다.
+스트림은 `status` 이벤트의 `data`에 매칭 요청 현재 상태를 보낸다. JSON 래퍼·이벤트 재생은 없으며 Bearer 헤더를 지원하는 클라이언트를 사용하고 접근 토큰을 URL 쿼리로 전달하지 않는다. 연결 종료 후 상태를 재조회하고 재연결한다. 상담 상태 제공은 별도 계약이 필요하며 신청·상담 식별자 연결은 PR #42 작업본을 참고한다.
 
 ## 신청·매칭 처리
 
