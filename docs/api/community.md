@@ -21,9 +21,9 @@
 | Comment | `commentUuid:UUID 문자열`, `postUuid:UUID 문자열`, `parentCommentUuid:UUID 문자열 또는 null`, `depth:integer`, `author:Author 또는 null`, `content:string 또는 null`, `deleted:boolean`, `likeCount:integer`, `replyCount:integer`, `likedByMe:boolean 또는 null`, `createdAt:timestamp`, `updatedAt:timestamp 또는 null` |
 | ReactionAccepted | `requestUuid:UUID 문자열`, `requestedLiked:boolean` (Kafka에 접수한 목표 상태) |
 | ReportReason | `reasonCode:string`, `name:string` |
-| ReportWrite | `targetType:string`, `targetId:string`, `reasonCode:string`, `content:string`, `contextPostId?:string` (MEMBER 신고에서 필요) |
+| ReportWrite | `targetType:POST\|COMMENT\|MEMBER`, `targetId:UUID`, `reasonCode:string`, `content:string`, `postUuid?:UUID` (MEMBER의 선택 근거 글), `contextPostId?:null` (호환 필드) |
 | ReportReceipt | `reportId:string`, `receivedAt:timestamp` |
-| ReportHistory | `reportId:string`, `targetType:string`, `targetId:string`, `targetDeleted:boolean`, `contextPostId:string 또는 null`, `reasonCode:string`, `reasonName:string`, `content:string`, `status:string`, `receivedAt:timestamp` |
+| ReportHistory | 공통 필드 `reportId:UUID`, `targetType`, `targetId:UUID`, `targetDeleted:boolean`, `reasonCode:string`, `reasonName:string`, `content:string`, `status`, `receivedAt:timestamp`. POST는 `contextPostId:null`, COMMENT는 `postUuid:UUID`, MEMBER는 근거 글이 있을 때 `postUuid:UUID`를 반환한다. |
 
 Board·Comment 경로와 DTO는 `boardUuid`, `categoryUuid`, `postUuid`, `commentUuid`, `parentCommentUuid`, `memberUuid` 등 리소스별 UUID 문자열을 사용한다. 연관 대상을 조회하고 연결할 때는 대상의 고유한 `uuid`를 사용한다. 예를 들어 글 작성 시 `boardUuid`는 `board.uuid`, `categoryUuid`는 `category.uuid`로 찾는다. 숫자 PK를 전달하거나 UUID 조회 실패 후 숫자 PK로 재조회하는 방식은 지원하지 않는다. [커뮤니티 ERD의 UUID 참조 기준](../erd/svc_community.md#uuid-참조-기준)
 
@@ -33,7 +33,7 @@ Board·Comment 경로와 DTO는 `boardUuid`, `categoryUuid`, `postUuid`, `commen
 
 신고 저장 구조는 사용자 제공 SQL의 [신고 ERD](../erd/svc_moderation.md)를 따른다. `report`는 신고자·대상 UUID 및 유형, 본문·상태·검토 정보를 기록하고, `report_reason_pick`은 신고와 사유를 FK로 연결하며 같은 조합의 중복을 제한한다. `report_reason`의 `(target_type, code)`는 UNIQUE다. 신고 대상·신고자·검토자에는 다른 서비스의 FK가 없으며 `q_report.reason_codes`는 표시용이다. API `reportId`는 `report.uuid`를 사용하고 내부 관계는 숫자 `id`를 사용한다. 조회 모델의 동기화 방식은 미정이다.
 
-SQL의 신고 본문 `content`는 `VARCHAR(2000) NOT NULL`이다. 본문 필수·최대 2,000자는 [PRD COM-02](../prd.md#67-커뮤니티--com)에 반영되어 있으며, 공백만 입력한 내용은 거부하기로 결정했다. 길이 측정과 앞뒤 공백 저장 기준은 구현 설계에서 정한다. SQL에 `contextPostId` 저장 컬럼이 없어 회원 신고의 게시글 맥락을 보존할 구조가 필요하다. 팀 DB의 `report` 테이블은 CHECK 제약으로 신고자 유형을 `CAREGIVER`·`VETERINARIAN`, 대상 유형을 `CAREGIVER`·`VETERINARIAN`·`POST`·`COMMENT`로 제한한다. 신고 상태 필터와 응답의 `status`에는 DB와 같은 `RECEIVED`, `IN_PROGRESS`, `COMPLETED`를 사용한다. API 대상 유형 `MEMBER`와 DB 회원 유형 간 매핑은 후속 설계에서 정한다.
+신고 본문은 `VARCHAR(2000) NOT NULL`이다. 구현은 유니코드 코드 포인트 기준 1~2,000자를 받고 공백만 있는 입력은 거부하며 원문을 저장한다. 공개 `MEMBER` 신규 신고는 DB에서 `CAREGIVER`로 저장하고, 사유는 공통 `MEMBER` 코드에서 조회한다. 원글 UUID와 중복 방지 제약은 [신고 ERD](../erd/svc_moderation.md)를 참고한다.
 
 <a id="엔드포인트"></a>
 
@@ -599,7 +599,7 @@ Authorization: Bearer <액세스 토큰>
 
 | Gateway 요청 경로 | 컨트롤러 수신 경로 | 인증 | 요청 | 성공 data / 상태 | 주요 오류 |
 | --- | --- | --- | --- | --- | --- |
-| `POST /moderation-service/api/reports` | `POST /api/reports` | 필수 | JSON `ReportWrite` | `ReportReceipt` / 201 | 400 INVALID_REPORT_REASON, 400 SELF_REPORT_NOT_ALLOWED, 404 NOT_FOUND, 409 REPORT_ALREADY_EXISTS |
+| `POST /moderation-service/api/reports` | `POST /api/reports` | 필수 | `Idempotency-Key` 필수, JSON `ReportWrite` | `ReportReceipt` / 201 | 400 `VALIDATION_ERROR`·`INVALID_REPORT_REASON`·`SELF_REPORT_NOT_ALLOWED`, 404 `NOT_FOUND`·`MEMBER_NOT_FOUND`·`MEMBER_WITHDRAWN`, 409 `REPORT_ALREADY_EXISTS`·`IDEMPOTENCY_CONFLICT`, 415 `VALIDATION_ERROR`, 503 `SERVICE_UNAVAILABLE` |
 
 요청 예시:
 
@@ -616,6 +616,30 @@ Content-Type: application/json
   "content": "신고 내용"
 }
 ```
+
+회원 신고와 댓글·대댓글 신고 요청 본문 예시입니다. 회원 신고에 근거 글이 없으면 `postUuid`를 생략합니다.
+
+```json
+{
+  "targetType": "MEMBER",
+  "targetId": "550e8400-e29b-41d4-a716-446655440003",
+  "postUuid": "550e8400-e29b-41d4-a716-446655440001",
+  "reasonCode": "ABUSE",
+  "content": "작성자 신고 내용"
+}
+```
+
+```json
+{
+  "targetType": "COMMENT",
+  "targetId": "550e8400-e29b-41d4-a716-446655440004",
+  "reasonCode": "ABUSE",
+  "content": "댓글 신고 내용"
+}
+```
+
+- 탈퇴 회원은 404 `MEMBER_WITHDRAWN`, 정지·미존재 회원은 404 `MEMBER_NOT_FOUND`다. 대상 글·댓글 또는 접근 가능한 원글을 찾을 수 없으면 404 `NOT_FOUND`다.
+- 본문이 있는데 Content-Type이 없거나 지원되지 않으면 415 `VALIDATION_ERROR`다. 대상 서비스 조회 장애나 해석할 수 없는 응답은 503 `SERVICE_UNAVAILABLE`이다.
 
 응답 예시 (`201`):
 
@@ -666,6 +690,8 @@ Authorization: Bearer <액세스 토큰>
   }
 }
 ```
+
+위 예시는 `POST` 항목이다. `COMMENT`의 경우 `targetId`는 댓글 UUID이고 `contextPostId` 대신 `postUuid`에 원글 UUID가 들어간다. `MEMBER`의 `targetId`는 계정 UUID이며, 근거 글이 있는 항목에는 `postUuid`가 들어가고 근거 글이 없으면 해당 필드를 생략한다.
 
 ### `GET /member-service/api/members/{memberId}/profile`
 
@@ -733,20 +759,20 @@ Authorization: Bearer <액세스 토큰>
 - 좋아요 PUT/DELETE는 Kafka에 목표 상태를 접수하면 202를 반환한다. 사용자별 관계와 합계는 배치에서 함께 갱신하고, 같은 이벤트를 재처리해도 결과가 중복되지 않는다. [Kafka 배치 계약](board-comment.md#kafka-배치-계약)
 - 게시글 PATCH의 mediaUuids는 최종 첨부 목록이다. 생략하면 유지, 빈 배열이면 전부 제거다. 저장 실패 시 기존 첨부를 보존한다.
 - 댓글 생성 성공과 연결된 알림 이벤트를 유실 없이 전달하고 재시도 시 중복 알림을 만들지 않는다. 대댓글은 직접 답글 대상 댓글 작성자에게 알린다. 자기 댓글·자기 대댓글 세부는 [알림 명세](notifications.md)를 따른다.
-- ReportWrite의 targetType은 POST, COMMENT, MEMBER 설계안이며 대댓글도 COMMENT다. MEMBER는 게시글 작성자 신고를 뜻하며 접근 가능한 게시글 UUID를 `contextPostId`로 함께 제출하는 안을 적용한다. 서버는 그 게시글 작성자가 targetId와 일치하는지 검증한다. 신고자는 인증 주체에서 결정한다.
+- `POST`는 게시글 UUID, `COMMENT`는 댓글·대댓글 UUID, `MEMBER`는 계정 UUID를 `targetId`로 받는다. `contextPostId`는 생략하거나 null을 보내며 값이 있으면 400이다. `postUuid`는 `MEMBER`에서만 선택 입력한다. 값이 있으면 접근 가능한 게시글의 작성자가 `targetId`와 일치해야 한다. `COMMENT`의 원글은 서버가 댓글 조회 결과로 확인한다. 신고자는 인증 주체에서 결정한다.
 - 신고 사유 코드는 `ABUSE`(욕설·비방), `SEXUAL_CONTENT`(음란물), `SPAM`(광고·도배), `PERSONAL_INFORMATION`(개인정보 노출), `OTHER`(기타)다. 사용 불가 사유는 400 `INVALID_REPORT_REASON`으로 거부하고 프런트가 최신 사유를 재조회해 재선택을 안내한다.
 - 신고 사유는 하나를 선택하고 상세 내용은 필수이며 최대 2,000자다. 공백만 있는 내용은 빈 값으로 거부한다. 초기 사유는 욕설·비방, 음란물, 광고·도배, 개인정보 노출, 기타다. 사용 중지한 사유는 새 신고에서 선택할 수 없고 기존 신고 내역에는 유지한다.
-- 본인의 게시글·댓글·계정은 신고할 수 없다. 게시글·댓글은 신고자별 같은 대상을 한 번만 신고하며, 회원은 신고자·대상 회원·게시글 조합을 기준으로 중복을 제한한다. 동시 요청도 같은 기준을 지켜야 한다. 현재 SQL에는 이를 보장하는 제약과 회원 신고의 게시글 맥락 저장 구조가 없으므로 구현 설계에서 보완한다.
-- 신고 생성에는 공통 Idempotency-Key 제안을 적용한다. 같은 제출 재시도는 같은 접수 결과를 반환한다. 접수 후 신고자가 내용을 수정하거나 취소할 수 없다. 신고자와 운영 처리 내용을 공개 프로필·댓글에 노출하지 않는다.
+- 본인의 게시글·댓글·계정은 신고할 수 없다. 게시글·댓글은 신고자별 같은 대상을 한 번만 신고한다. 회원 신고는 같은 신고자·대상 회원 기준으로 근거 글 없는 신고 한 건과 근거 글별 신고 한 건을 각각 허용한다. 동시 중복은 DB 유일 키로 막는다.
+- 같은 신고자가 같은 생성 경로에서 최초 접수 후 24시간 미만에 동일 키·동일 입력으로 다시 요청하면 같은 201 접수증을 반환한다. 재전송은 기한을 연장하지 않는다. 이 기간에 같은 키로 입력을 바꾸면 409 `IDEMPOTENCY_CONFLICT`, 업무상 같은 신고는 키나 재시도 기한과 관계없이 409 `REPORT_ALREADY_EXISTS`다. 접수 후 신고자는 내용을 수정하거나 취소할 수 없다.
 - 신고 상태는 `RECEIVED`(접수) → `IN_PROGRESS`(검토 중) → `COMPLETED`(처리 완료)다. 운영자는 처리 결과를 조치함 또는 조치하지 않음으로 기록하고 메모를 선택적으로 남긴다. 신고자에게는 검토 완료만 알리고 조치 여부와 운영 메모는 공개하지 않는다. 접수 직후에는 화면에 접수 완료를 표시한다. 결과 저장 구조는 구현 설계에서 정한다. 알림 서비스의 검토 완료 알림 수신과 저장은 [후속 구현 범위](notifications.md#후속-구현)다.
 - 신고자는 본인 내역에서 대상·사유·작성 내용·접수일·처리 상태를 조회할 수 있다. 페이지 크기는 기본 10개, 최대 50개다. `status`와 `targetType`은 선택 필터이며 함께 사용할 수 있다. 생략하면 전체 상태·유형을 조회하고 유효하지 않으면 400 `VALIDATION_ERROR`다. 접수일 내림차순, 동시각은 `reportId` 내림차순으로 정렬한다. 조회 모델 동기화는 구현 설계에서 정한다.
-- `targetDeleted`는 삭제된 사실을 확인한 경우에만 true다. 회원 신고는 `contextPostId`를 반환하고 게시글·댓글 신고는 null이다. 관련 게시글 UUID를 유지하되 이동 시 현재 접근 권한과 삭제·숨김 상태를 확인하고 삭제되었거나 접근할 수 없음을 안내한다.
+- 현재 내역 API는 원본 서비스를 조회하지 않아 `targetDeleted`를 false로 반환한다. 이 값은 삭제 여부 미확인을 뜻한다. `POST`의 `contextPostId`는 null이며 `COMMENT`의 `postUuid`는 저장된 원글 UUID다. `MEMBER`는 근거 글이 있을 때만 `postUuid`를 반환한다. 관련 글로 이동할 때는 현재 접근 권한과 삭제·숨김 상태를 확인한다.
 - 신고된 게시글·댓글이 삭제돼도 신고 내역을 유지하고 삭제된 대상임을 표시한다. 소프트 삭제로 저장된 내용은 운영자만 확인한다. 신고 접수 당시 콘텐츠의 별도 사본은 보관하지 않으며, 수정 후에는 현재 저장된 내용으로 검토한다.
 - 신고 접수만으로 콘텐츠를 자동으로 숨기지 않는다. 운영자가 숨김 처리한 경우 기존 숨김 정책에 따라 일반 사용자의 본문·댓글·첨부 접근을 차단한다.
 
 ## 구현 전 확인
 
-- D08 — 제목·본문·댓글의 길이 측정과 공백 처리 기준을 정한다. 현재 ERD의 게시글 제목은 `VARCHAR(200)`, 댓글 본문은 `VARCHAR(2000)`이므로 입력 계약은 저장 가능한 범위 안에서 정해야 한다. 신고 본문의 길이·공백, 프로필 공개 범위와 팔로우 목록의 비회원 접근도 남아 있다.
+- D08 — 게시글·댓글 입력 기준과 프로필·팔로우 목록의 비회원 접근을 정한다. 신고 본문의 길이와 공백 처리는 위 신고 계약을 따른다.
 - D18 — 단일 사유·중복 신고 방지, 회원 신고의 게시글 맥락, 처리 결과·완료 알림과 신고 내역을 위한 저장·조회 구조를 확정 SQL과 대조해 보완한다.
 - D15 — 이벤트 ID 발급, 원본·조회 모델 동기화, SSE 인증 만료 감지·연결 유지 설정과 읽음 경합의 세부 처리.
 - D18·D19 — 작성자 UUID 타입 정합성, 부모/깊이·삭제 표시, 미디어 연결과 제한 설정.

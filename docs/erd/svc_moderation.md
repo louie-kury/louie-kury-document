@@ -161,6 +161,28 @@ moderation 트랜잭셔널 아웃박스
 | `fk_pick_reason` | `report_reason_id` | `svc_moderation.report_reason` (`id`) | 미지정 / 미지정 | — |
 | `fk_pick_report` | `report_id` | `svc_moderation.report` (`id`) | 미지정 / 미지정 | — |
 
-## 모델과 후속 정책의 차이
+## 신고 접수 구현에서 추가한 스키마
 
-위 구조는 원본 모델이다. 외부 `reportId`는 `report.uuid`를 사용한다. 합의한 신고당 사유 하나와 중복 신고 제한은 기존 UNIQUE만으로 보장되지 않는다. 회원 신고의 게시글 맥락, 처리 결과 및 완료 알림을 위한 저장·전달 구조와 제약은 구현 설계에서 보완한다. 팀 DB의 `chk_report_status`와 신고 API는 `RECEIVED`, `IN_PROGRESS`, `COMPLETED`를 사용한다. 상세 사유 코드와 조회 모델 동기화는 미정이다. 제품 정책은 [PRD](../prd.md#67-커뮤니티--com), 동작은 [커뮤니티 API](../api/community.md)를 따른다.
+위 표는 팀 원본 모델을 기록한다. 아래 차이는 신고 서비스 `main@1c4fbcf`의 SQL과 테스트 스키마를 기준으로 한다. 운영 DB의 전체 정의와 적용 상태는 확인이 필요하다. [회원 신고 SQL](https://github.com/louie-kury/KJM-moderation-service/blob/1c4fbcf/docs/sql/member-report-upgrade.sql) · [댓글 신고 SQL](https://github.com/louie-kury/KJM-moderation-service/blob/1c4fbcf/docs/sql/comment-report-upgrade.sql) · [테스트 스키마](https://github.com/louie-kury/KJM-moderation-service/blob/1c4fbcf/src/test/resources/db/moderation-test-schema.sql)
+
+| 테이블 | 추가 구조 | 동작 |
+| --- | --- | --- |
+| `report` | `context_post_uuid CHAR(36) NULL` | COMMENT는 서버가 확인한 원글을 필수로 저장한다. MEMBER는 근거 글이 있을 때 저장한다. POST는 NULL이다. |
+| `report` | `reported_post_uuid` 생성 열, `uk_report_post_once (reporter_uuid, reported_post_uuid)` | POST에서 대상 UUID를 사용해 신고자별 중복을 제한한다. |
+| `report` | `reported_comment_uuid` STORED 생성 열, `uk_report_comment_once (reporter_uuid, reported_comment_uuid)`, `chk_report_comment_context` | COMMENT에서 대상 UUID로 중복을 제한하고 `context_post_uuid IS NOT NULL`을 검사한다. |
+| `report` | `reported_member_uuid`, `member_context_key` STORED 생성 열, `uk_report_member_once (reporter_uuid, reported_member_uuid, member_context_key)` | `CAREGIVER`·`VETERINARIAN`의 대상 UUID와 근거 글 UUID를 사용한다. 근거 글 NULL은 빈 문자열로 정규화한다. |
+| `report_reason_pick` | `uk_pick_report (report_id)` | 한 신고에 사유가 두 번 연결되지 않도록 제한한다. 서비스는 접수 시 활성 사유 하나를 저장한다. |
+
+외부 `reportId`는 `report.uuid`다. 공개 `MEMBER` 신규 신고는 현재 `report.target_type=CAREGIVER`로 저장하고 `report_reason.target_type=MEMBER`에서 사유를 찾는다. 상태 코드는 API와 DB가 모두 `RECEIVED`, `IN_PROGRESS`, `COMPLETED`를 사용한다. 운영자 조치 결과와 검토 완료 알림의 저장·전달 구조는 후속 범위다. [PRD](../prd.md#67-커뮤니티--com) · [커뮤니티 API](../api/community.md)
+
+#### `svc_moderation.report_submission_key`
+
+| 컬럼 | 타입 | NULL | 역할 |
+| --- | --- | --- | --- |
+| `reporter_uuid` | `CHAR(36)` | NOT NULL | 신고자 |
+| `key_digest` | `BINARY(32)` | NOT NULL | 요청 키 해시 |
+| `input_digest` | `BINARY(32)` | NOT NULL | 제출 입력 해시 |
+| `report_id` | `BIGINT` | NULL | 접수 결과 FK |
+| `expires_at` | `DATETIME(6)` | NULL | 재시도 만료 시각 |
+
+기본 키는 `(reporter_uuid, key_digest)`이고 `idx_submission_expiry`는 `expires_at`을 인덱싱한다. `fk_submission_report`의 참조 대상은 `report.id`다. 접수 성공 시 신고·사유 연결·멱등 결과를 한 트랜잭션으로 저장한다.
